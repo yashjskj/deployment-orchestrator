@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.0</version>
+        <relativePath/> <!-- lookup parent from repository -->
+    </parent>
+    <groupId>ai.msg.deploymentorchestrator</groupId>
+    <artifactId>deployment-orchestrator</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>deployment-orchestrator</name>
+    <description>Netomi's deployment orchestration platform - release flow designer and execution engine</description>
+
+    <modules>
+        <module>orchestrator-models</module>
+        <module>orchestrator-repository</module>
+        <module>orchestrator-core</module>
+        <module>orchestrator-application</module>
+    </modules>
+
+    <properties>
+        <!-- Java -->
+        <java.version>23</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!-- Project Custom -->
+        <start-class>ai.msg.deploymentorchestrator.DeploymentOrchestratorApplication</start-class>
+        <config.client.version>0.0.17</config.client.version>
+        <jsr305.version>3.0.2</jsr305.version>
+        <amazon.s3.wagon.version>1.2.1</amazon.s3.wagon.version>
+
+        <!-- Spring Boot managed (explicit for visibility) -->
+        <spring.starter.jpa.version>4.1.0</spring.starter.jpa.version>
+
+        <!-- Persistence -->
+        <hikari.connection.pooling.version>7.0.2</hikari.connection.pooling.version>
+        <mysql.connector.version>9.7.0</mysql.connector.version>
+        <!-- Query-target driver for the POSTGRES db-query node type -->
+        <postgresql.version>42.7.7</postgresql.version>
+
+        <!-- Jackson 2. Boot 4 ships Jackson 3 for the web layer and does not manage the
+             Jackson 2 coordinates, so they are pinned here. An explicit Jackson 2 mapper is
+             kept for the JSON columns / internal state serialization, same as npm-service. -->
+        <jackson2.version>2.21.4</jackson2.version>
+        <!-- jackson-annotations tracks the minor line, not the module patch releases: the 2.21.x
+             modules all compile against annotations 2.21. -->
+        <jackson2.annotations.version>2.21</jackson2.annotations.version>
+
+        <!-- HTTP -->
+        <httpclient5.version>5.6.1</httpclient5.version>
+
+        <!-- Auth: Google SSO id-token verification + our own session JWT -->
+        <google.api.client.version>2.8.1</google.api.client.version>
+        <jjwt.version>0.13.0</jjwt.version>
+
+        <!-- Misc -->
+        <lombok.version>1.18.46</lombok.version>
+
+        <!-- Build plugins -->
+        <maven.compiler.plugin.version>3.14.0</maven.compiler.plugin.version>
+        <spring.maven.plugin.version>4.1.0</spring.maven.plugin.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring.maven.plugin.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.findbugs</groupId>
+            <artifactId>jsr305</artifactId>
+            <version>${jsr305.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <version>${lombok.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <extensions>
+            <extension>
+                <groupId>org.kuali.maven.wagons</groupId>
+                <artifactId>maven-s3-wagon</artifactId>
+                <version>${amazon.s3.wagon.version}</version>
+            </extension>
+        </extensions>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>${maven.compiler.plugin.version}</version>
+                <configuration>
+                    <source>${java.version}</source>
+                    <target>${java.version}</target>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring.maven.plugin.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <classifier>exec</classifier>
+                    <mainClass>${start-class}</mainClass>
+                    <layout>JAR</layout>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <distributionManagement>
+        <snapshotRepository>
+            <id>msgai-artifact-repo</id>
+            <url>s3://msgai-artifact-repo/snapshot</url>
+        </snapshotRepository>
+        <repository>
+            <id>msgai-artifact-repo</id>
+            <url>s3://msgai-artifact-repo/release</url>
+        </repository>
+    </distributionManagement>
+
+    <repositories>
+        <repository>
+            <id>spring-milestones</id>
+            <name>Spring Milestones</name>
+            <url>https://repo.spring.io/milestone</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+        <repository>
+            <id>msgai-artifact-repo</id>
+            <url>s3://msgai-artifact-repo/release</url>
+        </repository>
+    </repositories>
+    <pluginRepositories>
+        <pluginRepository>
+            <id>spring-milestones</id>
+            <name>Spring Milestones</name>
+            <url>https://repo.spring.io/milestone</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </pluginRepository>
+    </pluginRepositories>
+
+</project>

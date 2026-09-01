@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Deployment Orchestrator — Netomi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Google Identity Services. Loaded here rather than injected at runtime so the sign-in
+       button can render on first paint instead of after a script round trip. -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      /* ── Token system — same palette as the reference UI ──────────── */
+      --bg:          #0a0e16;
+      --panel:       #0e1420;
+      --panel-raised:#121a29;
+      --rail:        #1c2436;
+      --border:      #1c2436;
+      --text:        #e8edf5;
+      --text-muted:  #6b7a92;
+      --text-faint:  #3d4a60;
+      --accent:      #4f8cff;
+      --accent-dim:  #2a4a8a;
+      --success:     #22c55e;
+      --warning:     #f5a623;
+      --danger:      #ef4444;
+      --purple:      #9b4fdf;
+
+      --font-display: 'Space Grotesk', 'IBM Plex Sans', sans-serif;
+      --font-ui:      'IBM Plex Sans', sans-serif;
+      --font-data:    'IBM Plex Mono', monospace;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body,#root{height:100%}
+    body{
+      background:
+        radial-gradient(ellipse 900px 500px at 15% -10%, rgba(79,140,255,0.10), transparent 60%),
+        radial-gradient(ellipse 700px 500px at 105% 10%, rgba(155,79,223,0.08), transparent 55%),
+        radial-gradient(ellipse 800px 600px at 50% 110%, rgba(34,197,94,0.05), transparent 60%),
+        var(--bg);
+      background-attachment: fixed;
+      color:var(--text);font-family:var(--font-ui);
+    }
+    ::-webkit-scrollbar{width:6px;height:6px}
+    ::-webkit-scrollbar-track{background:transparent}
+    ::-webkit-scrollbar-thumb{background:var(--rail);border-radius:3px}
+    ::-webkit-scrollbar-thumb:hover{background:var(--text-faint)}
+    button,input,select,textarea{font-family:var(--font-ui)}
+    button{transition:transform .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease}
+    button:active:not(:disabled){transform:scale(0.97)}
+    input,select,textarea{transition:border-color .15s ease, box-shadow .15s ease}
+    input::placeholder,textarea::placeholder{color:var(--text-faint)}
+    textarea{resize:vertical;font-family:var(--font-data)}
+    select option{background:var(--panel-raised);color:var(--text)}
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    a{color:var(--accent);text-decoration:none}
+    a:hover{text-decoration:underline}
+
+    .glass{
+      background: rgba(18,26,41,0.55);
+      backdrop-filter: blur(14px) saturate(140%);
+      -webkit-backdrop-filter: blur(14px) saturate(140%);
+    }
+    .card-hover{ transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease, border-color .18s ease; }
+    .card-hover:hover{ transform: translateY(-1px); box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *{animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important;}
+    }
+    @keyframes softPulse{0%,100%{opacity:1}50%{opacity:0.45}}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .running{animation:softPulse 1.4s ease-in-out infinite}
+    .spinner{
+      width:14px;height:14px;border-radius:50%;
+      border:2px solid var(--rail);border-top-color:var(--accent);
+      animation:spin .8s linear infinite;display:inline-block;
+    }
+    pre{font-family:var(--font-data);white-space:pre-wrap;word-break:break-word}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

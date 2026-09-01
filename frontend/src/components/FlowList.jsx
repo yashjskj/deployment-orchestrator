@@ -1,0 +1,253 @@
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
+import { Banner, Btn, Card, Empty, Field, Input, Mono, Pill, SectionTitle, Spinner, Textarea } from "./Shared.jsx";
+import { formatTime } from "../model.js";
+
+/** All designed flows, with the actions each role is allowed to take on them. */
+export default function FlowList({ user, onNavigate }) {
+  const canEdit = user.role === "SRE" || user.role === "RELEASE_MANAGER";
+  const canRelease = user.role === "RELEASE_MANAGER";
+
+  const [flows, setFlows] = useState(null);
+  const [error, setError] = useState("");
+  const [triggering, setTriggering] = useState(null);
+
+  const load = () =>
+    api
+      .flows()
+      .then(setFlows)
+      .catch((e) => setError(e.message));
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const remove = async (flow) => {
+    if (!window.confirm(`Delete "${flow.name}"? Past runs of it are kept.`)) return;
+    try {
+      await api.deleteFlow(flow.id);
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  if (!flows && !error) {
+    return (
+      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 12 }}>
+        <Spinner /> Loading release flows…
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <SectionTitle
+        title="Release flows"
+        desc="Each flow is a pre-deployment, deployment and post-deployment sequence of Jenkins jobs, queries and HTTP calls."
+        right={
+          canEdit && (
+            <Btn kind="primary" onClick={() => onNavigate({ view: "designer", flowId: null })}>
+              + New flow
+            </Btn>
+          )
+        }
+      />
+
+      {error && (
+        <div style={{ marginBottom: 16 }}>
+          <Banner kind="error" onDismiss={() => setError("")}>
+            {error}
+          </Banner>
+        </div>
+      )}
+
+      {flows?.length === 0 ? (
+        <Empty>
+          No release flows yet.
+          {canEdit ? " Create one to get started." : " An SRE or release manager can create the first one."}
+        </Empty>
+      ) : (
+        <div style={{ display: "grid", gap: 12 }}>
+          {(flows || []).map((flow) => (
+            <Card key={flow.id} hover style={{ display: "flex", alignItems: "center", gap: 18 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600 }}>{flow.name}</span>
+                  <Pill
+                    color={
+                      flow.status === "ACTIVE"
+                        ? "var(--success)"
+                        : flow.status === "DRAFT"
+                          ? "var(--warning)"
+                          : "var(--text-faint)"
+                    }
+                  >
+                    {flow.status}
+                  </Pill>
+                  {flow.environment && <Pill color="var(--accent)">{flow.environment}</Pill>}
+                </div>
+                {flow.description && (
+                  <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginBottom: 6 }}>{flow.description}</div>
+                )}
+                <Mono style={{ color: "var(--text-faint)", fontSize: 10 }}>
+                  v{flow.version} · {flow.nodeCount} node{flow.nodeCount === 1 ? "" : "s"} · updated{" "}
+                  {formatTime(flow.updatedAt)}
+                  {flow.updatedBy ? ` by ${flow.updatedBy}` : ""}
+                </Mono>
+              </div>
+
+              <div style={{ display: "flex", gap: 8 }}>
+                <Btn small onClick={() => onNavigate({ view: "executions", flowId: flow.id })}>
+                  Runs
+                </Btn>
+                <Btn small onClick={() => onNavigate({ view: "designer", flowId: flow.id })}>
+                  {canEdit ? "Edit" : "View"}
+                </Btn>
+                {canRelease && (
+                  <Btn
+                    kind="primary"
+                    small
+                    onClick={() => setTriggering(flow)}
+                    disabled={flow.status !== "ACTIVE"}
+                    title={flow.status === "ACTIVE" ? "Start a release" : "Mark the flow ACTIVE to trigger it"}
+                  >
+                    Trigger
+                  </Btn>
+                )}
+                {canEdit && (
+                  <Btn kind="danger" small onClick={() => remove(flow)}>
+                    Delete
+                  </Btn>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {triggering && (
+        <TriggerDialog
+          flow={triggering}
+          onClose={() => setTriggering(null)}
+          onTriggered={(execution) => {
+            setTriggering(null);
+            onNavigate({ view: "execution", executionId: execution.id });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Trigger dialog.
+ *
+ * Placeholder values are collected here rather than baked into the flow, which is what lets one
+ * flow serve every release. Self-approval is offered because a release manager is the approver
+ * anyway — making them approve their own trigger in a second click would be theatre — but it is
+ * off by default and recorded as a self-approval either way.
+ */
+function TriggerDialog({ flow, onClose, onTriggered }) {
+  const [metadata, setMetadata] = useState({});
+  const [comment, setComment] = useState("");
+  const [autoApprove, setAutoApprove] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [defaults, setDefaults] = useState(null);
+
+  useEffect(() => {
+    api
+      .flow(flow.id)
+      .then((loaded) => {
+        const seeds = loaded.definition?.metadata || {};
+        setDefaults(seeds);
+        setMetadata({ ...seeds });
+      })
+      .catch((e) => setError(e.message));
+  }, [flow.id]);
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      onTriggered(await api.trigger(flow.id, { comment, metadata, autoApprove }));
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(3,6,12,0.72)",
+        display: "grid",
+        placeItems: "center",
+        zIndex: 50,
+        padding: 24,
+      }}
+    >
+      <Card onClick={(event) => event.stopPropagation()} style={{ width: 520, maxHeight: "84vh", overflow: "auto" }}>
+        <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+          Trigger {flow.name}
+        </div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
+          Version {flow.version} will be snapshotted onto this run, so later edits to the flow cannot
+          change what it does.
+        </div>
+
+        {error && (
+          <div style={{ marginBottom: 14 }}>
+            <Banner kind="error" onDismiss={() => setError("")}>
+              {error}
+            </Banner>
+          </div>
+        )}
+
+        {defaults && Object.keys(defaults).length > 0 && (
+          <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+            <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)" }}>
+              PLACEHOLDER VALUES FOR THIS RUN
+            </div>
+            {Object.keys(defaults).map((key) => (
+              <Field key={key} label={key}>
+                <Input
+                  mono
+                  value={metadata[key] ?? ""}
+                  onChange={(value) => setMetadata({ ...metadata, [key]: value })}
+                />
+              </Field>
+            ))}
+          </div>
+        )}
+
+        <Field label="Comment" style={{ marginBottom: 16 }}>
+          <Textarea rows={2} value={comment} onChange={setComment} placeholder="Ticket, reason, anything worth recording" />
+        </Field>
+
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-muted)" }}>
+          <input
+            type="checkbox"
+            checked={autoApprove}
+            onChange={(event) => setAutoApprove(event.target.checked)}
+            style={{ accentColor: "var(--accent)" }}
+          />
+          Approve immediately and start (recorded as a self-approval)
+        </label>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 22 }}>
+          <Btn kind="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+          <Btn kind="primary" onClick={submit} disabled={busy}>
+            {busy ? "Creating…" : autoApprove ? "Approve & start" : "Create run"}
+          </Btn>
+        </div>
+      </Card>
+    </div>
+  );
+}

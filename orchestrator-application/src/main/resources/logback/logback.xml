@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration scan="false">
+
+    <!-- Console only, on purpose: containers log to stdout and the platform collects it.
+         A file appender inside a container just fills an ephemeral filesystem. -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Execution progress is persisted per run in execution_log and shown in the UI; this
+         logger is the operator-facing copy for grepping across releases. -->
+    <logger name="ai.msg.deploymentorchestrator" level="INFO"/>
+
+    <!-- Hikari announces every pool state change at DEBUG; too chatty for a service that opens
+         short-lived connections to query targets. -->
+    <logger name="com.zaxxer.hikari" level="INFO"/>
+    <logger name="org.hibernate.SQL" level="INFO"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+</configuration>

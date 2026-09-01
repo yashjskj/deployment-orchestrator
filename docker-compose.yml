@@ -1,0 +1,101 @@
+# Local stack: MySQL standing in for devops Aurora, plus the backend and the frontend.
+#
+# Aurora is MySQL-compatible, so a plain mysql:8.4 is a faithful local substitute for the state
+# store — the schema, the JSON columns and the conditional-UPDATE claim all behave identically.
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${STATE_DB_PASSWORD:-orchestrator}
+      MYSQL_DATABASE: deployment_orchestrator
+    ports:
+      - "3306:3306"
+    volumes:
+      # Applied once, on a fresh volume — same file that is applied by hand against Aurora.
+      - ./orchestrator-repository/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - orchestrator-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${STATE_DB_PASSWORD:-orchestrator}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # A public JDK 23 base so this works without ECR access; Jenkins builds use the private
+        # base baked into the Dockerfile's ARG default.
+        BASE_IMAGE: eclipse-temurin:23-jdk-alpine
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "7432:7432"
+    environment:
+      # No APP_TYPE: there is a single app type, so there is no profile to activate.
+      APP_ENV: ${APP_ENV:-local}
+      # Blank CONFIG_HOST is fine locally: the config client retries, logs, and falls back to the
+      # bundled application.properties.
+      CONFIG_HOST: ${CONFIG_HOST:-}
+      CONFIG_SERVICE_NAME: ${CONFIG_SERVICE_NAME:-deployment-orchestrator}
+      REGION: ${REGION:-us-east-1}
+      XMS_VALUE: ${XMS_VALUE:-256m}
+      XMX_VALUE: ${XMX_VALUE:-1024m}
+
+      SPRING_JPA_ORCHESTRATOR_DATASOURCE_URL: jdbc:mysql://mysql:3306/deployment_orchestrator?useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_JPA_ORCHESTRATOR_DATASOURCE_USER: root
+      SPRING_JPA_ORCHESTRATOR_DATASOURCE_PASSWORD: ${STATE_DB_PASSWORD:-orchestrator}
+
+      ORCHESTRATOR_JENKINS_URL: ${JENKINS_URL:-https://jenkins.internal.netomi.com}
+      ORCHESTRATOR_JENKINS_USER: ${JENKINS_USER:-}
+      ORCHESTRATOR_JENKINS_TOKEN: ${JENKINS_TOKEN:-}
+
+      ORCHESTRATOR_DB_USERNAME: ${QUERY_DB_USERNAME:-}
+      ORCHESTRATOR_DB_PASSWORD: ${QUERY_DB_PASSWORD:-}
+      # AURORAMYSQL, not AURORA_MYSQL: an env var's underscores become dots, so AURORA_MYSQL
+      # would bind as a nested key "aurora" -> "mysql" instead of the map key "aurora-mysql".
+      # OrchestratorProperties.Db matches engine keys leniently, so the run-together form resolves.
+      ORCHESTRATOR_DB_ENGINES_AURORAMYSQL_HOSTS: ${AURORA_MYSQL_HOSTS:-}
+      ORCHESTRATOR_DB_ENGINES_MYSQL_HOSTS: ${MYSQL_HOSTS:-mysql:3306}
+      ORCHESTRATOR_DB_ENGINES_POSTGRES_HOSTS: ${POSTGRES_HOSTS:-}
+
+      ORCHESTRATOR_AUTH_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      ORCHESTRATOR_AUTH_JWT_SECRET: ${JWT_SECRET:-}
+      ORCHESTRATOR_AUTH_ALLOWED_DOMAINS: ${ALLOWED_DOMAINS:-netomi.com}
+      ORCHESTRATOR_AUTH_BOOTSTRAP_RELEASE_MANAGERS: ${BOOTSTRAP_RELEASE_MANAGERS:-}
+    volumes:
+      # Read-only AWS credentials, in case a curl step needs a signed request.
+      - ${HOME}/.aws:/App/.aws:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7432/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      # start_period covers JVM boot plus the config client's retries against an unset CONFIG_HOST,
+      # so a slow start is not reported as a failure.
+      start_period: 60s
+      retries: 6
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Host 8080 is deliberately avoided — Jenkins commonly owns it — so the container's internal
+    # 8080 is published on 3000, matching the port `npm run dev` uses.
+    ports:
+      - "3000:8080"
+    environment:
+      BACKEND_URL: http://backend:7432
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  orchestrator-mysql:

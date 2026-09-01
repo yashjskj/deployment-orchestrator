@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>ai.msg.deploymentorchestrator</groupId>
+        <artifactId>deployment-orchestrator</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>orchestrator-repository</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>ai.msg.deploymentorchestrator</groupId>
+            <artifactId>orchestrator-models</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+            <version>${spring.starter.jpa.version}</version>
+        </dependency>
+
+        <!-- State store: devops Aurora (MySQL-compatible) -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>${mysql.connector.version}</version>
+        </dependency>
+
+        <!-- Query-target driver: the POSTGRES engine option on db-query nodes -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>${postgresql.version}</version>
+        </dependency>
+
+        <!-- HikariCP for connection pooling -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>${hikari.connection.pooling.version}</version>
+        </dependency>
+
+        <!-- Explicit Jackson 2 mapper used for the JSON columns / internal state
+             serialization (Boot 4's auto-configured web mapper is Jackson 3). -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.module</groupId>
+            <artifactId>jackson-module-blackbird</artifactId>
+            <version>${jackson2.version}</version>
+        </dependency>
+    </dependencies>
+
+</project>
