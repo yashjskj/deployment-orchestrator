@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { Banner, Btn, Card, Empty, Field, Input, Mono, Pill, SectionTitle, Spinner, Textarea } from "./Shared.jsx";
+import { Banner, Btn, Card, Empty, Field, Input, Modal, Mono, Pill, SectionTitle, Spinner, Textarea } from "./Shared.jsx";
 import { formatTime } from "../model.js";
 
 /** All designed flows, with the actions each role is allowed to take on them. */
@@ -97,7 +97,19 @@ export default function FlowList({ user, onNavigate }) {
                 </Mono>
               </div>
 
-              <div style={{ display: "flex", gap: 8 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <Btn
+                  small
+                  onClick={() => onNavigate({ view: "diagram", flowId: flow.id })}
+                  disabled={flow.nodeCount === 0}
+                  title={
+                    flow.nodeCount === 0
+                      ? "Nothing in this flow to draw yet"
+                      : "See the stages, steps and nodes as a diagram"
+                  }
+                >
+                  Diagram
+                </Btn>
                 <Btn small onClick={() => onNavigate({ view: "executions", flowId: flow.id })}>
                   Runs
                 </Btn>
@@ -179,75 +191,62 @@ function TriggerDialog({ flow, onClose, onTriggered }) {
   };
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(3,6,12,0.72)",
-        display: "grid",
-        placeItems: "center",
-        zIndex: 50,
-        padding: 24,
-      }}
-    >
-      <Card onClick={(event) => event.stopPropagation()} style={{ width: 520, maxHeight: "84vh", overflow: "auto" }}>
-        <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
-          Trigger {flow.name}
-        </div>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
-          Version {flow.version} will be snapshotted onto this run, so later edits to the flow cannot
-          change what it does.
-        </div>
+    <Modal onClose={onClose}>
+      <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+        Trigger {flow.name}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
+        Version {flow.version} will be snapshotted onto this run, so later edits to the flow cannot
+        change what it does.
+      </div>
 
-        {error && (
-          <div style={{ marginBottom: 14 }}>
-            <Banner kind="error" onDismiss={() => setError("")}>
-              {error}
-            </Banner>
+      {error && (
+        <div style={{ marginBottom: 14 }}>
+          <Banner kind="error" onDismiss={() => setError("")}>
+            {error}
+          </Banner>
+        </div>
+      )}
+
+      {defaults && Object.keys(defaults).length > 0 && (
+        <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+          <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)" }}>
+            PLACEHOLDER VALUES FOR THIS RUN
           </div>
-        )}
-
-        {defaults && Object.keys(defaults).length > 0 && (
-          <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
-            <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)" }}>
-              PLACEHOLDER VALUES FOR THIS RUN
-            </div>
-            {Object.keys(defaults).map((key) => (
-              <Field key={key} label={key}>
-                <Input
-                  mono
-                  value={metadata[key] ?? ""}
-                  onChange={(value) => setMetadata({ ...metadata, [key]: value })}
-                />
-              </Field>
-            ))}
-          </div>
-        )}
-
-        <Field label="Comment" style={{ marginBottom: 16 }}>
-          <Textarea rows={2} value={comment} onChange={setComment} placeholder="Ticket, reason, anything worth recording" />
-        </Field>
-
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-muted)" }}>
-          <input
-            type="checkbox"
-            checked={autoApprove}
-            onChange={(event) => setAutoApprove(event.target.checked)}
-            style={{ accentColor: "var(--accent)" }}
-          />
-          Approve immediately and start (recorded as a self-approval)
-        </label>
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 22 }}>
-          <Btn kind="ghost" onClick={onClose}>
-            Cancel
-          </Btn>
-          <Btn kind="primary" onClick={submit} disabled={busy}>
-            {busy ? "Creating…" : autoApprove ? "Approve & start" : "Create run"}
-          </Btn>
+          {Object.keys(defaults).map((key) => (
+            <Field key={key} label={key}>
+              <Input
+                mono
+                value={metadata[key] ?? ""}
+                onChange={(value) => setMetadata({ ...metadata, [key]: value })}
+              />
+            </Field>
+          ))}
         </div>
-      </Card>
-    </div>
+      )}
+
+      <Field label="Comment" style={{ marginBottom: 16 }}>
+        <Textarea rows={2} value={comment} onChange={setComment} placeholder="Ticket, reason, anything worth recording" />
+      </Field>
+
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-muted)" }}>
+        <input
+          type="checkbox"
+          checked={autoApprove}
+          onChange={(event) => setAutoApprove(event.target.checked)}
+          style={{ accentColor: "var(--accent)" }}
+        />
+        Approve immediately and start (recorded as a self-approval)
+      </label>
+
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 22 }}>
+        <Btn kind="ghost" onClick={onClose}>
+          Cancel
+        </Btn>
+        <Btn kind="primary" onClick={submit} disabled={busy}>
+          {busy ? "Creating…" : autoApprove ? "Approve & start" : "Create run"}
+        </Btn>
+      </div>
+    </Modal>
   );
 }

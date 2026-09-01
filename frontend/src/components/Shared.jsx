@@ -2,6 +2,8 @@
 // properties in index.html, matching the reference UI's approach — one style system, no build-time
 // CSS pipeline to keep in step with it.
 
+import { useEffect } from "react";
+
 export function Btn({ children, onClick, kind = "default", disabled, small, title, style }) {
   const palette = {
     default: { bg: "transparent", border: "var(--rail)", color: "var(--text)" },
@@ -146,6 +148,41 @@ export function Card({ children, style, hover, onClick }) {
       }}
     >
       {children}
+    </div>
+  );
+}
+
+/** Centred overlay panel. Closes on a click outside it and on Escape, which is what people try. */
+export function Modal({ children, onClose, width = 520, style }) {
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(3,6,12,0.72)",
+        display: "grid",
+        placeItems: "center",
+        zIndex: 50,
+        padding: 24,
+      }}
+    >
+      {/* The cursor is reset because Card turns into a pointer for anything with an onClick, and the
+          handler here exists only to stop the overlay's close from firing. */}
+      <Card
+        onClick={(event) => event.stopPropagation()}
+        style={{ width, maxWidth: "100%", maxHeight: "88vh", overflow: "auto", cursor: "default", ...style }}
+      >
+        {children}
+      </Card>
     </div>
   );
 }

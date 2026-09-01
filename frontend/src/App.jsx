@@ -5,6 +5,7 @@ import Login from "./components/Login.jsx";
 import Layout from "./components/Layout.jsx";
 import FlowList from "./components/FlowList.jsx";
 import FlowDesigner from "./components/FlowDesigner.jsx";
+import FlowDiagram from "./components/FlowDiagram.jsx";
 import ExecutionList from "./components/ExecutionList.jsx";
 import ExecutionDetail from "./components/ExecutionDetail.jsx";
 import UsersAdmin from "./components/UsersAdmin.jsx";
@@ -12,7 +13,7 @@ import UsersAdmin from "./components/UsersAdmin.jsx";
 /**
  * Session and routing.
  *
- * Routing is a small piece of state rather than a router library: there are five views and the
+ * Routing is a small piece of state rather than a router library: there are six views and the
  * deepest link is "a release", which the URL hash carries fine. Adding react-router for that would
  * be more moving parts than the thing it routes.
  *
@@ -92,6 +93,7 @@ export default function App() {
       {view === "designer" && (
         <FlowDesigner key={route.flowId ?? "new"} flowId={route.flowId} user={user} onNavigate={navigate} />
       )}
+      {view === "diagram" && <FlowDiagram key={route.flowId} flowId={route.flowId} onNavigate={navigate} />}
       {view === "executions" && <ExecutionList flowId={route.flowId} onNavigate={navigate} />}
       {view === "execution" && (
         <ExecutionDetail key={route.executionId} executionId={route.executionId} user={user} onNavigate={navigate} />
@@ -106,12 +108,13 @@ export default function App() {
   );
 }
 
-/** #/flows · #/designer/12 · #/designer/new · #/executions/12 · #/execution/exec-abc · #/users */
+/** #/flows · #/designer/12 · #/designer/new · #/diagram/12 · #/executions/12 · #/execution/exec-abc · #/users */
 function readHash() {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [view, param] = raw.split("/");
   if (!view) return { view: "flows" };
   if (view === "designer") return { view, flowId: param && param !== "new" ? Number(param) : null };
+  if (view === "diagram") return { view, flowId: param ? Number(param) : null };
   if (view === "executions") return { view, flowId: param ? Number(param) : undefined };
   if (view === "execution") return { view, executionId: param };
   return { view };
@@ -119,6 +122,7 @@ function readHash() {
 
 function writeHash(route) {
   if (route.view === "designer") return `/designer/${route.flowId ?? "new"}`;
+  if (route.view === "diagram") return `/diagram/${route.flowId}`;
   if (route.view === "executions") return route.flowId ? `/executions/${route.flowId}` : "/executions";
   if (route.view === "execution") return `/execution/${route.executionId}`;
   return `/${route.view}`;
