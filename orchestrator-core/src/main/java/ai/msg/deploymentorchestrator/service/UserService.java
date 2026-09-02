@@ -9,6 +9,7 @@ import ai.msg.deploymentorchestrator.model.dto.UserDto;
 import ai.msg.deploymentorchestrator.model.enums.UserRole;
 import ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.AppUserEntity;
 import ai.msg.deploymentorchestrator.mysql.repository.orchestratorrepository.AppUserRepository;
+import ai.msg.deploymentorchestrator.util.EmailDomains;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -94,6 +95,11 @@ public class UserService {
                 .build());
 
         boolean isNew = entity.getId() == null;
+        // Only new grants are domain-checked. An existing out-of-domain row — seeded before the
+        // rule, or bootstrapped from config — must stay editable, or the one action that fixes it
+        // (disabling it) would be blocked by the rule it violates.
+        if (isNew) requireAllowedDomain(email);
+
         // Guard against a release manager locking everyone out by demoting or disabling the last
         // one, which would leave the user list unmanageable without a DB console.
         if (!isNew && entity.getRole() == UserRole.RELEASE_MANAGER
@@ -145,6 +151,19 @@ public class UserService {
         }
         catch (Exception e) {
             log.warn("Could not stamp last_login_at for {}: {}", user.getEmail(), e.getMessage());
+        }
+    }
+
+    /**
+     * The same domain rule sign-in applies, enforced when access is granted rather than only when
+     * it is first used — otherwise an outside address can sit in the list looking authorised and
+     * fail at login, which reads as a bug to whoever was added.
+     */
+    private void requireAllowedDomain(String email) {
+        List<String> allowed = props.getAuth().getAllowedDomains();
+        if (!EmailDomains.isAllowed(email, allowed)) {
+            throw new BadRequestException("Access can only be granted to an address at: "
+                    + String.join(", ", allowed));
         }
     }
 

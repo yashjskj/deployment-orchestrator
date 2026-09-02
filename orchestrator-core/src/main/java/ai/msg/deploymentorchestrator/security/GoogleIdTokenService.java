@@ -2,6 +2,7 @@ package ai.msg.deploymentorchestrator.security;
 
 import ai.msg.deploymentorchestrator.config.OrchestratorProperties;
 import ai.msg.deploymentorchestrator.exception.BadRequestException;
+import ai.msg.deploymentorchestrator.util.EmailDomains;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
@@ -93,13 +94,7 @@ public class GoogleIdTokenService {
      */
     private void requireAllowedDomain(String email) {
         List<String> allowed = props.getAuth().getAllowedDomains();
-        if (allowed == null || allowed.isEmpty()) return;
-
-        String domain = email.substring(email.indexOf('@') + 1);
-        boolean permitted = allowed.stream()
-                .filter(candidate -> candidate != null && !candidate.isBlank())
-                .anyMatch(candidate -> candidate.trim().equalsIgnoreCase(domain));
-        if (!permitted) {
+        if (!EmailDomains.isAllowed(email, allowed)) {
             throw new BadRequestException("Sign-in is restricted to: " + String.join(", ", allowed));
         }
     }
