@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+
 /** Row shape for the releases/history list. */
 @Data
 @Builder

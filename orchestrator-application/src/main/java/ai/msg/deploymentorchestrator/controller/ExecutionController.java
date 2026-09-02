@@ -1,5 +1,6 @@
 package ai.msg.deploymentorchestrator.controller;
 
+import ai.msg.deploymentorchestrator.helpers.ExecutionHelper;
 import ai.msg.deploymentorchestrator.model.AuthUser;
 import ai.msg.deploymentorchestrator.model.dto.DecisionRequest;
 import ai.msg.deploymentorchestrator.model.dto.ExecutionDetailDto;
@@ -7,10 +8,10 @@ import ai.msg.deploymentorchestrator.model.dto.ExecutionSummaryDto;
 import ai.msg.deploymentorchestrator.model.dto.LogEntryDto;
 import ai.msg.deploymentorchestrator.model.dto.NodeEditRequest;
 import ai.msg.deploymentorchestrator.model.dto.TriggerRequest;
-import ai.msg.deploymentorchestrator.service.ExecutionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,31 +25,33 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+
 /**
  * Running releases.
  *
  * Everything that changes what a release does — triggering, approving, rejecting, cancelling,
  * passing a gate, retrying, rolling back — is release-manager only. Everyone signed in can watch.
  */
-@Slf4j
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/executions")
 public class ExecutionController {
 
+    private static final Logger log = LogManager.getLogger(ExecutionController.class);
+
     private static final String CAN_RELEASE = "hasRole('RELEASE_MANAGER')";
 
-    private final ExecutionService executionService;
+    private final ExecutionHelper executionHelper;
 
     @GetMapping
     public List<ExecutionSummaryDto> list(@RequestParam(required = false) Long flowId,
                                           @RequestParam(defaultValue = "50") int limit) {
-        return executionService.list(flowId, limit);
+        return executionHelper.list(flowId, limit);
     }
 
     @GetMapping("/{id}")
     public ExecutionDetailDto get(@PathVariable String id) {
-        return executionService.detail(id);
+        return executionHelper.detail(id);
     }
 
     /**
@@ -57,7 +60,7 @@ public class ExecutionController {
      */
     @GetMapping("/{id}/logs")
     public List<LogEntryDto> logs(@PathVariable String id, @RequestParam(required = false) Long afterId) {
-        return executionService.logsAfter(id, afterId);
+        return executionHelper.logsAfter(id, afterId);
     }
 
     /** Creates a run of a flow. Lands as PENDING_APPROVAL unless the caller self-approves. */
@@ -65,28 +68,28 @@ public class ExecutionController {
     @PreAuthorize(CAN_RELEASE)
     public ExecutionDetailDto trigger(@PathVariable Long flowId, @RequestBody(required = false) TriggerRequest request,
                                       @AuthenticationPrincipal AuthUser user) {
-        return executionService.trigger(flowId, request == null ? new TriggerRequest() : request, user);
+        return executionHelper.trigger(flowId, request == null ? new TriggerRequest() : request, user);
     }
 
     @PostMapping("/{id}/approve")
     @PreAuthorize(CAN_RELEASE)
     public ExecutionDetailDto approve(@PathVariable String id, @RequestBody(required = false) DecisionRequest request,
                                       @AuthenticationPrincipal AuthUser user) {
-        return executionService.approve(id, request, user);
+        return executionHelper.approve(id, request, user);
     }
 
     @PostMapping("/{id}/reject")
     @PreAuthorize(CAN_RELEASE)
     public ExecutionDetailDto reject(@PathVariable String id, @RequestBody(required = false) DecisionRequest request,
                                      @AuthenticationPrincipal AuthUser user) {
-        return executionService.reject(id, request, user);
+        return executionHelper.reject(id, request, user);
     }
 
     @PostMapping("/{id}/cancel")
     @PreAuthorize(CAN_RELEASE)
     public ExecutionDetailDto cancel(@PathVariable String id, @RequestBody(required = false) DecisionRequest request,
                                      @AuthenticationPrincipal AuthUser user) {
-        return executionService.cancel(id, request, user);
+        return executionHelper.cancel(id, request, user);
     }
 
     /** Passes a manual gate the run is parked at. */
@@ -94,7 +97,7 @@ public class ExecutionController {
     @PreAuthorize(CAN_RELEASE)
     public ExecutionDetailDto resume(@PathVariable String id, @RequestBody(required = false) DecisionRequest request,
                                      @AuthenticationPrincipal AuthUser user) {
-        return executionService.resume(id, request, user);
+        return executionHelper.resume(id, request, user);
     }
 
     /** Re-runs the failed nodes of a failed run, leaving the succeeded ones alone. */
@@ -102,7 +105,7 @@ public class ExecutionController {
     @PreAuthorize(CAN_RELEASE)
     public ExecutionDetailDto retry(@PathVariable String id, @RequestBody(required = false) DecisionRequest request,
                                     @AuthenticationPrincipal AuthUser user) {
-        return executionService.retry(id, request, user);
+        return executionHelper.retry(id, request, user);
     }
 
     /**
@@ -114,7 +117,7 @@ public class ExecutionController {
     public ExecutionDetailDto editNode(@PathVariable String id, @PathVariable String nodeId,
                                        @Valid @RequestBody NodeEditRequest request,
                                        @AuthenticationPrincipal AuthUser user) {
-        return executionService.editNode(id, nodeId, request, user);
+        return executionHelper.editNode(id, nodeId, request, user);
     }
 
     /** Skips a failed node so the release continues past it on the next retry. */
@@ -123,7 +126,7 @@ public class ExecutionController {
     public ExecutionDetailDto skipNode(@PathVariable String id, @PathVariable String nodeId,
                                        @RequestBody(required = false) DecisionRequest request,
                                        @AuthenticationPrincipal AuthUser user) {
-        return executionService.skipNode(id, nodeId, request, user);
+        return executionHelper.skipNode(id, nodeId, request, user);
     }
 
     /** Queues a skipped or failed node again — the undo for an accidental skip. */
@@ -132,7 +135,7 @@ public class ExecutionController {
     public ExecutionDetailDto resetNode(@PathVariable String id, @PathVariable String nodeId,
                                         @RequestBody(required = false) DecisionRequest request,
                                         @AuthenticationPrincipal AuthUser user) {
-        return executionService.resetNode(id, nodeId, request, user);
+        return executionHelper.resetNode(id, nodeId, request, user);
     }
 
     /** Prepares a rollback run from this run's succeeded nodes, in reverse order. */
@@ -140,6 +143,6 @@ public class ExecutionController {
     @PreAuthorize(CAN_RELEASE)
     public ExecutionDetailDto rollback(@PathVariable String id, @RequestBody(required = false) DecisionRequest request,
                                        @AuthenticationPrincipal AuthUser user) {
-        return executionService.rollback(id, request, user);
+        return executionHelper.rollback(id, request, user);
     }
 }

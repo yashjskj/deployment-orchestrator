@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+
 /**
  * One live build-parameter definition read from Jenkins, used to render the right input in the
  * designer: {@code choices} becomes a select, a Boolean type becomes a checkbox, everything else

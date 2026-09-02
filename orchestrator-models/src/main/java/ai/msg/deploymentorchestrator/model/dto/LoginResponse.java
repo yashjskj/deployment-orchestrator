@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+
 /** Our own session token, handed out once the Google id_token and the DB allow-list both check out. */
 @Data
 @Builder

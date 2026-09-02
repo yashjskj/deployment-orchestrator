@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+
 /** An entry in the allowed-user list. */
 @Data
 @Builder

@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Scope;
 
+
 /**
  * Explicit Jackson 2 mapper for internal serialization — the JSON columns and the definition
  * snapshots. Spring Boot 4 auto-configures Jackson 3 for the web layer; this bean is separate

@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+
 /**
  * A past revision of a flow definition. Every save snapshots the previous definition here, so a
  * bad edit can be restored without reconstructing the flow by hand.

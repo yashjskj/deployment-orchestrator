@@ -1,8 +1,8 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities;
 
 import ai.msg.deploymentorchestrator.model.dto.FlowVersionDto;
 import ai.msg.deploymentorchestrator.model.flow.FlowDefinition;
-import ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.converters.FlowDefinitionConverter;
+import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.converters.FlowDefinitionConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -16,6 +16,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+
 
 /** A superseded revision of a flow definition, kept so an edit can be undone. */
 @Data

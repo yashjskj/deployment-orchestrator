@@ -79,7 +79,10 @@ deploy.Jenkinsfile
 docker-compose.yml               # local MySQL + backend + frontend
 
 orchestrator-models/             # POJOs, enums, config binding — no Spring beyond binding
-  config/OrchestratorProperties  # binds orchestrator.* (jenkins/db/execution/auth)
+  config/JenkinsConfig           # @Value bindings for orchestrator.jenkins.*
+  config/DbTargetConfig          # orchestrator.db.* — credential + per-engine host lists
+  config/ExecutionConfig         # orchestrator.execution.* — pool sizes and timeouts
+  config/AuthConfig              # orchestrator.auth.* — Google client id, JWT, allowed domains
   model/enums/                   # StageType, ExecutionMode, NodeType, DbEngine, statuses, roles
   model/flow/                    # FlowDefinition -> FlowStage -> NodeGroup -> FlowNode (+ specs)
   model/dto/                     # request/response shapes
@@ -92,17 +95,20 @@ orchestrator-repository/         # persistence
   resources/sql/schema.sql       # DDL, applied out of band
 
 orchestrator-core/               # business logic
-  service/JenkinsService         # job catalogue (cached) + live parameter definitions
-  service/JenkinsBuildService    # trigger -> queue -> build number -> result, + console tail
-  service/DbTargetService        # engine/host catalogue and host validation
-  service/executor/              # one NodeExecutor per NodeType, plus the registry
-  service/FlowValidator          # validates and normalises a definition on save
-  service/FlowService            # flow CRUD + version snapshots
-  service/ExecutionStore         # every read/write of execution state
-  service/FlowExecutionEngine    # the runner: stages -> groups -> nodes
-  service/ExecutionService       # trigger / approve / reject / cancel / resume / retry / rollback
-  service/QueuedExecutionPoller  # safety net for approved runs nobody is driving
-  service/UserService            # the allowed-user list
+  helpers/                       # the controller-facing contracts, as interfaces
+    JenkinsHelper                # job catalogue (cached) + live parameter definitions
+    DbTargetHelper               # engine/host catalogue and host validation
+    FlowHelper                   # flow CRUD + version snapshots
+    ExecutionHelper              # trigger / approve / reject / cancel / resume / retry / rollback
+    UserHelper                   # the allowed-user list
+  helpers/impl/                  # one *HelperImpl per interface (@Component)
+  helpers/executor/              # one NodeExecutor per NodeType, plus the registry
+  helpers/JenkinsBuildService    # trigger -> queue -> build number -> result, + console tail
+  helpers/FlowValidator          # validates and normalises a definition on save
+  helpers/ExecutionStore         # every read/write of execution state
+  helpers/FlowExecutionEngine    # the runner: stages -> groups -> nodes
+  helpers/QueuedExecutionPoller  # safety net for approved runs nobody is driving
+  helpers/AuditService           # append-only audit trail
   security/                      # Google id_token verification, JWT issue/parse, login
 
 orchestrator-application/        # bootable module (produces the -exec.jar)
@@ -237,9 +243,11 @@ The engine host list is config, not a table, so onboarding a database is a confi
 definition can never smuggle in a host operators have not sanctioned — `FlowValidator` rejects an
 unknown host at save time, and `DbQueryNodeExecutor` rejects it again at run time.
 
-> **Env-var caveat:** an environment variable's underscores become dots, so the aurora map key has
-> to be written run-together: `ORCHESTRATOR_DB_ENGINES_AURORAMYSQL_HOSTS`. Engine keys are matched
-> leniently (`aurora-mysql` / `AURORA_MYSQL` / `auroramysql` all resolve).
+> **Env-var form:** `DbTargetConfig` reads each key literally with `@Value`, and Spring resolves an
+> environment variable for it by turning both the dots and the hyphen into underscores — so
+> `orchestrator.db.engines.aurora-mysql.hosts` is `ORCHESTRATOR_DB_ENGINES_AURORA_MYSQL_HOSTS`.
+> There is one property per engine and no lenient key matching; `DbTargetConfigBindingTest` pins
+> this, because a misspelled name fails silently as an engine with no hosts.
 
 ### Google SSO setup
 

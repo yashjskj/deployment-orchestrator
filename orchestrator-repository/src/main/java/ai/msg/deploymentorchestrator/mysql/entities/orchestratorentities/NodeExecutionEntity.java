@@ -1,4 +1,4 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities;
 
 import ai.msg.deploymentorchestrator.model.dto.NodeExecutionDto;
 import ai.msg.deploymentorchestrator.model.enums.NodeStatus;
@@ -18,6 +18,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+
 
 /**
  * One node's outcome inside one run — the unit a retry restarts from and the row that carries the

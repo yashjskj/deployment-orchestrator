@@ -1,10 +1,11 @@
 package ai.msg.deploymentorchestrator.controller;
 
+import ai.msg.deploymentorchestrator.helpers.JenkinsHelper;
 import ai.msg.deploymentorchestrator.model.dto.JenkinsJobDto;
 import ai.msg.deploymentorchestrator.model.dto.JobParameterDto;
-import ai.msg.deploymentorchestrator.service.JenkinsService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,25 +15,27 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+
 /** What the designer needs from Jenkins: the job list, and each job's live build parameters. */
-@Slf4j
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/jenkins")
 public class JenkinsController {
 
-    private final JenkinsService jenkinsService;
+    private static final Logger log = LogManager.getLogger(JenkinsController.class);
+
+    private final JenkinsHelper jenkinsHelper;
 
     @GetMapping("/jobs")
     public List<JenkinsJobDto> jobs() {
-        return jenkinsService.jobs();
+        return jenkinsHelper.jobs();
     }
 
     /** Re-reads the catalogue so a newly created Jenkins job appears without a restart. */
     @PostMapping("/jobs/refresh")
     @PreAuthorize("hasAnyRole('SRE', 'RELEASE_MANAGER')")
     public List<JenkinsJobDto> refresh() {
-        return jenkinsService.refreshJobs();
+        return jenkinsHelper.refreshJobs();
     }
 
     /**
@@ -43,6 +46,6 @@ public class JenkinsController {
      */
     @GetMapping("/job-parameters")
     public List<JobParameterDto> jobParameters(@RequestParam("job") String jobName) {
-        return jenkinsService.jobParameters(jobName);
+        return jenkinsHelper.jobParameters(jobName);
     }
 }

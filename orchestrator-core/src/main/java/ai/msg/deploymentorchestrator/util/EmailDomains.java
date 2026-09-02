@@ -3,6 +3,7 @@ package ai.msg.deploymentorchestrator.util;
 import java.util.List;
 import java.util.Locale;
 
+
 /**
  * The allowed-domain rule, in one place.
  *

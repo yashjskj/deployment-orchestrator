@@ -1,10 +1,10 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities;
 
 import ai.msg.deploymentorchestrator.model.dto.FlowDto;
 import ai.msg.deploymentorchestrator.model.dto.FlowSummaryDto;
 import ai.msg.deploymentorchestrator.model.enums.FlowStatus;
 import ai.msg.deploymentorchestrator.model.flow.FlowDefinition;
-import ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.converters.FlowDefinitionConverter;
+import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.converters.FlowDefinitionConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -20,6 +20,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+
 
 /** A designed release flow. The whole designer document lives in the `definition` JSON column. */
 @Data

@@ -4,7 +4,8 @@ import ai.msg.deploymentorchestrator.exception.BadRequestException;
 import ai.msg.deploymentorchestrator.exception.ConflictException;
 import ai.msg.deploymentorchestrator.exception.ForbiddenException;
 import ai.msg.deploymentorchestrator.exception.NotFoundException;
-import lombok.extern.slf4j.Slf4j;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+
 /**
  * Turns exceptions into JSON the frontend can show verbatim.
  *
@@ -26,9 +28,10 @@ import java.util.stream.Collectors;
  * for engine Y", not "validation failed" — so the UI can surface them directly instead of having
  * to invent its own explanation.
  */
-@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LogManager.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<Map<String, Object>> notFound(NotFoundException e) {

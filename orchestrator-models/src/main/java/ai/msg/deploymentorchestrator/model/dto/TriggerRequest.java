@@ -5,6 +5,7 @@ import lombok.Data;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+
 /** Release manager asking for a run of a flow. */
 @Data
 public class TriggerRequest {

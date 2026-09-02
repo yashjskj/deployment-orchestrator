@@ -1,16 +1,18 @@
 package ai.msg.deploymentorchestrator.security;
 
 import ai.msg.deploymentorchestrator.exception.ForbiddenException;
+import ai.msg.deploymentorchestrator.helpers.AuditService;
+import ai.msg.deploymentorchestrator.helpers.UserHelper;
 import ai.msg.deploymentorchestrator.model.AuthUser;
 import ai.msg.deploymentorchestrator.model.dto.LoginResponse;
-import ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.AppUserEntity;
-import ai.msg.deploymentorchestrator.service.AuditService;
-import ai.msg.deploymentorchestrator.service.UserService;
+import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.AppUserEntity;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+
 
 /**
  * Turns a verified Google identity into a session.
@@ -20,23 +22,24 @@ import java.util.Optional;
  * with a message that says so, rather than a silent generic failure — the operator's next step is
  * to be added to the list, and hiding that wastes their time.
  */
-@Slf4j
 @RequiredArgsConstructor
 @Service
 public class AuthService {
+
+    private static final Logger log = LogManager.getLogger(AuthService.class);
 
     private final GoogleIdTokenService googleIdTokenService;
 
     private final JwtService jwtService;
 
-    private final UserService userService;
+    private final UserHelper userHelper;
 
     private final AuditService auditService;
 
     public LoginResponse loginWithGoogle(String idToken) {
         GoogleIdTokenService.GoogleIdentity identity = googleIdTokenService.verify(idToken);
 
-        AppUserEntity user = userService.findByEmail(identity.email())
+        AppUserEntity user = userHelper.findByEmail(identity.email())
                 .orElseThrow(() -> {
                     log.warn("Login refused for {} — no app_user row", identity.email());
                     return new ForbiddenException(identity.email()
@@ -49,7 +52,7 @@ public class AuthService {
             throw new ForbiddenException("Your access to the deployment orchestrator is disabled.");
         }
 
-        userService.recordLogin(user, identity.name(), identity.pictureUrl());
+        userHelper.recordLogin(user, identity.name(), identity.pictureUrl());
 
         AuthUser authUser = AuthUser.builder()
                 .id(user.getId())
@@ -74,7 +77,7 @@ public class AuthService {
      */
     public Optional<AuthUser> resolveActiveUser(String bearerToken) {
         return jwtService.parse(bearerToken)
-                .flatMap(claims -> userService.findByEmail(claims.getEmail()))
+                .flatMap(claims -> userHelper.findByEmail(claims.getEmail()))
                 .filter(AppUserEntity::isEnabled)
                 .map(user -> AuthUser.builder()
                         .id(user.getId())

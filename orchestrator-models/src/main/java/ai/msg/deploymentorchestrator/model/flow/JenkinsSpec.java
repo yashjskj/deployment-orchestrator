@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+
 /**
  * A Jenkins job to trigger. {@code parameters} holds the values the designer picked for the
  * job's build parameters — the parameter *definitions* themselves are always fetched live from

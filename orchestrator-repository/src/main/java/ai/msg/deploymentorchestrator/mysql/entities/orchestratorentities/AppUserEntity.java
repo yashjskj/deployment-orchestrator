@@ -1,4 +1,4 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities;
 
 import ai.msg.deploymentorchestrator.model.dto.UserDto;
 import ai.msg.deploymentorchestrator.model.enums.UserRole;
@@ -16,6 +16,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+
 
 /**
  * The allow-list Google SSO checks against. Signing in with a valid Google account is not

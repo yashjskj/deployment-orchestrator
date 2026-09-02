@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+
 /** Row shape for the flow list — everything except the (potentially large) definition. */
 @Data
 @Builder

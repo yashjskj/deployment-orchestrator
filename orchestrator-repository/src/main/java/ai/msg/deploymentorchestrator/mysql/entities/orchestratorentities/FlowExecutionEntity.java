@@ -1,12 +1,12 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities;
 
 import ai.msg.deploymentorchestrator.model.dto.ExecutionSummaryDto;
 import ai.msg.deploymentorchestrator.model.enums.ExecutionStatus;
 import ai.msg.deploymentorchestrator.model.enums.ExecutionType;
 import ai.msg.deploymentorchestrator.model.enums.StageType;
 import ai.msg.deploymentorchestrator.model.flow.FlowDefinition;
-import ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.converters.FlowDefinitionConverter;
-import ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.converters.StringMapConverter;
+import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.converters.FlowDefinitionConverter;
+import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.converters.StringMapConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -22,6 +22,7 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 import java.util.Map;
 
+
 /**
  * One run of a release flow.
  *
@@ -30,7 +31,7 @@ import java.util.Map;
  * property that makes the stored state trustworthy for tracking and for building a rollback.
  *
  * A release manager may amend the snapshot for a single node that has *not* run successfully, to
- * fix a failed release forward (see ExecutionService#editNode). That is the only write to it after
+ * fix a failed release forward (see ExecutionHelper#editNode). That is the only write to it after
  * creation, it is logged and audited, and the failed attempt's own request/response stay on the
  * node row — so the history still shows what was actually attempted.
  */

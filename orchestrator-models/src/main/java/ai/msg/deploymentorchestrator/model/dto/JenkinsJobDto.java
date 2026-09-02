@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+
 /** A Jenkins job offered in the node editor's job picker. */
 @Data
 @Builder

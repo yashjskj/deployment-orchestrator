@@ -1,6 +1,6 @@
 package ai.msg.deploymentorchestrator.security;
 
-import ai.msg.deploymentorchestrator.config.OrchestratorProperties;
+import ai.msg.deploymentorchestrator.config.AuthConfig;
 import ai.msg.deploymentorchestrator.exception.BadRequestException;
 import ai.msg.deploymentorchestrator.util.EmailDomains;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
@@ -9,11 +9,13 @@ import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Locale;
+
 
 /**
  * Verifies the Google id_token the browser obtained from Google Identity Services.
@@ -26,12 +28,13 @@ import java.util.Locale;
  * {@code email_verified} is required too, so an unverified address on a Google account cannot be
  * used to impersonate a real one.
  */
-@Slf4j
 @RequiredArgsConstructor
 @Service
 public class GoogleIdTokenService {
 
-    private final OrchestratorProperties props;
+    private static final Logger log = LogManager.getLogger(GoogleIdTokenService.class);
+
+    private final AuthConfig authConfig;
 
     private volatile GoogleIdTokenVerifier verifier;
 
@@ -41,7 +44,7 @@ public class GoogleIdTokenService {
 
     @PostConstruct
     void init() {
-        String clientId = props.getAuth().getGoogle().getClientId();
+        String clientId = authConfig.getGoogleClientId();
         if (clientId == null || clientId.isBlank()) {
             log.error("orchestrator.auth.google.client-id is not set — Google sign-in will reject every login");
             return;
@@ -93,7 +96,7 @@ public class GoogleIdTokenService {
      * DB list as the only gate, which is a deliberate choice rather than an oversight.
      */
     private void requireAllowedDomain(String email) {
-        List<String> allowed = props.getAuth().getAllowedDomains();
+        List<String> allowed = authConfig.getAllowedDomains();
         if (!EmailDomains.isAllowed(email, allowed)) {
             throw new BadRequestException("Sign-in is restricted to: " + String.join(", ", allowed));
         }

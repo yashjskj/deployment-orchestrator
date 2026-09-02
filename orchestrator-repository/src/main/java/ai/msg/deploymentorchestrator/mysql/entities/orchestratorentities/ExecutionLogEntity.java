@@ -1,4 +1,4 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities;
 
 import ai.msg.deploymentorchestrator.model.dto.LogEntryDto;
 import jakarta.persistence.Column;
@@ -13,6 +13,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+
 
 /** One line of a run's log. Rows rather than a JSON blob so a long run can be paged and tailed. */
 @Data

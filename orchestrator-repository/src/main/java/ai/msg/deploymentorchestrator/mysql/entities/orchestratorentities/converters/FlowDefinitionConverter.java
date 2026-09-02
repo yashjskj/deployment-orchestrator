@@ -1,9 +1,10 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.converters;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.converters;
 
 import ai.msg.deploymentorchestrator.model.flow.FlowDefinition;
 import ai.msg.deploymentorchestrator.utils.ObjectMapperConfig;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
+
 
 /** Stores a whole designer document in the `definition` / `definition_snapshot` JSON columns. */
 @Converter

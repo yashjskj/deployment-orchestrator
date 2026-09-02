@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
+
 /** A flow with its full definition, as loaded by the designer. */
 @Data
 @NoArgsConstructor

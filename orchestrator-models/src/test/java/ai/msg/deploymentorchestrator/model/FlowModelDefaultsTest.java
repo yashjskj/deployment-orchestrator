@@ -14,6 +14,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+
 /**
  * These defaults are load-bearing and were silently wrong once already: Lombok's
  * {@code @Builder.Default} moves a field initializer into a builder helper, and Spring Boot 4's

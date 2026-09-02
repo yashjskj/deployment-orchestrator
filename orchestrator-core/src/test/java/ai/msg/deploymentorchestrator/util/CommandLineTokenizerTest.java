@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+
 /**
  * The tokenizer is the only thing standing between a pasted curl command and a shell, so its
  * behaviour on hostile and merely awkward input is worth pinning down precisely.

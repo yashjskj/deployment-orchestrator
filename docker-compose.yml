@@ -55,10 +55,10 @@ services:
 
       ORCHESTRATOR_DB_USERNAME: ${QUERY_DB_USERNAME:-}
       ORCHESTRATOR_DB_PASSWORD: ${QUERY_DB_PASSWORD:-}
-      # AURORAMYSQL, not AURORA_MYSQL: an env var's underscores become dots, so AURORA_MYSQL
-      # would bind as a nested key "aurora" -> "mysql" instead of the map key "aurora-mysql".
-      # OrchestratorProperties.Db matches engine keys leniently, so the run-together form resolves.
-      ORCHESTRATOR_DB_ENGINES_AURORAMYSQL_HOSTS: ${AURORA_MYSQL_HOSTS:-}
+      # AURORA_MYSQL, matching orchestrator.db.engines.aurora-mysql.hosts: DbTargetConfig reads
+      # that key with @Value, and Spring resolves an env var for it by turning both the dots and
+      # the hyphen into underscores. There is no map binding and no lenient key matching any more.
+      ORCHESTRATOR_DB_ENGINES_AURORA_MYSQL_HOSTS: ${AURORA_MYSQL_HOSTS:-}
       ORCHESTRATOR_DB_ENGINES_MYSQL_HOSTS: ${MYSQL_HOSTS:-mysql:3306}
       ORCHESTRATOR_DB_ENGINES_POSTGRES_HOSTS: ${POSTGRES_HOSTS:-}
 

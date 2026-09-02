@@ -2,10 +2,10 @@ package ai.msg.deploymentorchestrator;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
+
 
 /**
  * Deployment Orchestrator — designs release flows, executes them, and keeps the state of every
@@ -27,7 +27,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @EnableAsync
 @ComponentScan(basePackages = "ai.msg.deploymentorchestrator")
-@ConfigurationPropertiesScan(basePackages = "ai.msg.deploymentorchestrator.config")
 public class DeploymentOrchestratorApplication {
 
     public static void main(String[] args) {

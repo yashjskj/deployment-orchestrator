@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+
 /**
  * The per-node record: what was actually sent, what came back, and how it ended. This is what
  * makes the query/curl response and the Jenkins build outcome visible in the UI, and what a

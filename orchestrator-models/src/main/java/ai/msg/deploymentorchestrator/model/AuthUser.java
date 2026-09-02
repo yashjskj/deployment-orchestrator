@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+
 /**
  * The authenticated caller, reconstructed from the session JWT on every request. Held as the
  * Spring Security principal, so controllers can take it straight off the authentication.

@@ -1,4 +1,4 @@
-package ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities.converters;
+package ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.converters;
 
 import ai.msg.deploymentorchestrator.utils.ObjectMapperConfig;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -7,6 +7,7 @@ import jakarta.persistence.Converter;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+
 
 /** Stores the per-execution metadata map as a JSON column. */
 @Converter

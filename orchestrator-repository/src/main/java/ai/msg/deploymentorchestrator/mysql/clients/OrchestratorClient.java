@@ -1,7 +1,7 @@
 package ai.msg.deploymentorchestrator.mysql.clients;
 
 import ai.msg.deploymentorchestrator.mysql.clients.config.OrchestratorClientConfig;
-import ai.msg.deploymentorchestrator.mysql.repository.orchestratorrepository.FlowExecutionRepository;
+import ai.msg.deploymentorchestrator.mysql.repository.orchestratorRepository.FlowExecutionRepository;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import javax.sql.DataSource;
 import java.util.Properties;
+
 
 /**
  * Hand-rolled JPA stack for the orchestrator state schema — the same shape as npm-service's
@@ -77,8 +78,8 @@ public class OrchestratorClient {
         bean.setDataSource(dataSource());
         bean.setPersistenceProviderClass(HibernatePersistenceProvider.class);
         bean.setPackagesToScan(
-                "ai.msg.deploymentorchestrator.mysql.entities.orchestratorentities",
-                "ai.msg.deploymentorchestrator.mysql.repository.orchestratorrepository");
+                "ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities",
+                "ai.msg.deploymentorchestrator.mysql.repository.orchestratorRepository");
         bean.setJpaProperties(hibernateProperties());
         return bean;
     }

@@ -4,6 +4,7 @@ import ai.msg.deploymentorchestrator.model.enums.NodeType;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+
 /**
  * One unit of work in a release flow — the thing that gets a status, a duration, and a captured
  * response in the execution view, and the thing a retry restarts from.

@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.io.Serializable;
 
+
 /**
  * Datasource settings for the orchestrator state schema on devops Aurora, bound from the
  * properties central config injects at startup (see application-orchestrator-*.properties for

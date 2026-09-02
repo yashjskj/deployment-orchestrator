@@ -1,6 +1,6 @@
 package ai.msg.deploymentorchestrator.security;
 
-import ai.msg.deploymentorchestrator.config.OrchestratorProperties;
+import ai.msg.deploymentorchestrator.config.AuthConfig;
 import ai.msg.deploymentorchestrator.model.AuthUser;
 import ai.msg.deploymentorchestrator.model.enums.UserRole;
 import io.jsonwebtoken.Claims;
@@ -8,7 +8,8 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
 
+
 /**
  * Issues and validates the session token the frontend sends as a bearer.
  *
@@ -27,10 +29,11 @@ import java.util.Optional;
  * conferring that the moment their row changes, and a 12-hour token would otherwise outlive a
  * revocation by half a day.
  */
-@Slf4j
 @RequiredArgsConstructor
 @Service
 public class JwtService {
+
+    private static final Logger log = LogManager.getLogger(JwtService.class);
 
     private static final String CLAIM_ROLE = "role";
 
@@ -38,19 +41,18 @@ public class JwtService {
 
     private static final String CLAIM_USER_ID = "uid";
 
-    private final OrchestratorProperties props;
+    private final AuthConfig authConfig;
 
     private volatile SecretKey signingKey;
 
     @PostConstruct
     void init() {
-        OrchestratorProperties.Jwt jwt = props.getAuth().getJwt();
-        if (!jwt.hasUsableSecret()) {
+        if (!authConfig.hasUsableSecret()) {
             log.error("orchestrator.auth.jwt.secret is missing or shorter than 32 bytes — "
                     + "logins will be refused. Set it in central config.");
             return;
         }
-        signingKey = new SecretKeySpec(jwt.getSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        signingKey = new SecretKeySpec(authConfig.getJwtSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
     public boolean isConfigured() {
@@ -65,10 +67,10 @@ public class JwtService {
         if (key == null) throw new IllegalStateException("JWT signing key is not configured");
 
         Instant now = Instant.now();
-        Instant expiry = now.plus(Duration.ofMinutes(Math.max(1, props.getAuth().getJwt().getTtlMinutes())));
+        Instant expiry = now.plus(Duration.ofMinutes(Math.max(1, authConfig.getJwtTtlMinutes())));
 
         String token = Jwts.builder()
-                .issuer(props.getAuth().getJwt().getIssuer())
+                .issuer(authConfig.getJwtIssuer())
                 .subject(user.getEmail())
                 .claim(CLAIM_ROLE, user.getRole() == null ? null : user.getRole().name())
                 .claim(CLAIM_NAME, user.getName())
@@ -88,7 +90,7 @@ public class JwtService {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
-                    .requireIssuer(props.getAuth().getJwt().getIssuer())
+                    .requireIssuer(authConfig.getJwtIssuer())
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();

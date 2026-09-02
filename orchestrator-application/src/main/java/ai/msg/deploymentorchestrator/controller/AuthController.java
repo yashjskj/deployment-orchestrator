@@ -1,13 +1,14 @@
 package ai.msg.deploymentorchestrator.controller;
 
-import ai.msg.deploymentorchestrator.config.OrchestratorProperties;
+import ai.msg.deploymentorchestrator.config.AuthConfig;
 import ai.msg.deploymentorchestrator.model.AuthUser;
 import ai.msg.deploymentorchestrator.model.dto.GoogleLoginRequest;
 import ai.msg.deploymentorchestrator.model.dto.LoginResponse;
 import ai.msg.deploymentorchestrator.security.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,16 +18,18 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+
 /** Google sign-in and "who am I". */
-@Slf4j
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    private static final Logger log = LogManager.getLogger(AuthController.class);
+
     private final AuthService authService;
 
-    private final OrchestratorProperties props;
+    private final AuthConfig authConfig;
 
     /**
      * The OAuth client id the browser needs to render the Google button.
@@ -38,8 +41,8 @@ public class AuthController {
     @GetMapping("/config")
     public Map<String, Object> config() {
         return Map.of(
-                "googleClientId", props.getAuth().getGoogle().getClientId(),
-                "allowedDomains", props.getAuth().getAllowedDomains());
+                "googleClientId", authConfig.getGoogleClientId(),
+                "allowedDomains", authConfig.getAllowedDomains());
     }
 
     @PostMapping("/google")

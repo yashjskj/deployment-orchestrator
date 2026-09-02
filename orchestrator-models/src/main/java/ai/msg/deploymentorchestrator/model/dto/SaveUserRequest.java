@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+
 /** Create-or-update payload for the allowed-user list (release managers only). */
 @Data
 public class SaveUserRequest {

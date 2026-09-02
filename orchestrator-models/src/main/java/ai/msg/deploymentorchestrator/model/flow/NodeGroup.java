@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+
 /**
  * A batch of nodes inside a stage. Groups always run one after another in declared order;
  * {@code mode} decides whether the nodes *within* a group fan out or run one by one.
