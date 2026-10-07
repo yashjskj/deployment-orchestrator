@@ -53,6 +53,8 @@ services:
       ORCHESTRATOR_JENKINS_USER: ${JENKINS_USER:-}
       ORCHESTRATOR_JENKINS_TOKEN: ${JENKINS_TOKEN:-}
 
+      ORCHESTRATOR_GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
       ORCHESTRATOR_DB_USERNAME: ${QUERY_DB_USERNAME:-}
       ORCHESTRATOR_DB_PASSWORD: ${QUERY_DB_PASSWORD:-}
       # AURORA_MYSQL, matching orchestrator.db.engines.aurora-mysql.hosts: DbTargetConfig reads
@@ -66,9 +68,6 @@ services:
       ORCHESTRATOR_AUTH_JWT_SECRET: ${JWT_SECRET:-}
       ORCHESTRATOR_AUTH_ALLOWED_DOMAINS: ${ALLOWED_DOMAINS:-netomi.com}
       ORCHESTRATOR_AUTH_BOOTSTRAP_RELEASE_MANAGERS: ${BOOTSTRAP_RELEASE_MANAGERS:-}
-    volumes:
-      # Read-only AWS credentials, in case a curl step needs a signed request.
-      - ${HOME}/.aws:/App/.aws:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7432/actuator/health"]
       interval: 10s

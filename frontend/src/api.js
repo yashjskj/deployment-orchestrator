@@ -92,6 +92,7 @@ export const api = {
   jenkinsJobs: () => request("GET", "/api/jenkins/jobs"),
   refreshJenkinsJobs: () => request("POST", "/api/jenkins/jobs/refresh"),
   jobParameters: (job) => request("GET", `/api/jenkins/job-parameters?job=${encodeURIComponent(job)}`),
+  jobChoices: (job, values) => request("POST", "/api/jenkins/job-parameters/choices", { job, values }),
 
   dbEngines: () => request("GET", "/api/db/engines"),
 

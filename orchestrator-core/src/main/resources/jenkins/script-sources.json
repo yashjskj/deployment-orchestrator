@@ -1,0 +1,10 @@
+{
+    "loadConfigManagerServiceNamesFromGithub.groovy": {
+        "repo": "msgai/devops",
+        "path": "application_config_metadata/runtime_static_configs/{ClusterName}-existing"
+    },
+    "loadConfigManagerServiceNamesFromGithubIACGov.groovy": {
+        "repo": "msgai/iac-gov",
+        "path": "devops/application_config_metadata/runtime_static_configs/{ClusterName}-existing"
+    }
+}

@@ -2,6 +2,8 @@ package ai.msg.deploymentorchestrator.helpers.impl;
 
 import ai.msg.deploymentorchestrator.config.JenkinsConfig;
 import ai.msg.deploymentorchestrator.helpers.JenkinsHelper;
+import ai.msg.deploymentorchestrator.helpers.JobParamCatalogue;
+import ai.msg.deploymentorchestrator.model.dto.DynamicChoicesDto;
 import ai.msg.deploymentorchestrator.model.dto.JenkinsJobDto;
 import ai.msg.deploymentorchestrator.model.dto.JobParameterDto;
 import jakarta.annotation.PostConstruct;
@@ -33,6 +35,8 @@ public class JenkinsHelperImpl implements JenkinsHelper {
     private final JenkinsConfig jenkinsConfig;
 
     private final RestTemplate restTemplate;
+
+    private final JobParamCatalogue jobParamCatalogue;
 
     private volatile List<JenkinsJobDto> cachedJobs = List.of();
 
@@ -107,8 +111,20 @@ public class JenkinsHelperImpl implements JenkinsHelper {
         }
     }
 
-    @SuppressWarnings("unchecked")
     public List<JobParameterDto> jobParameters(String jobName) {
+        List<JobParameterDto> live = liveJobParameters(jobName);
+        if (!jobParamCatalogue.covers(jobName)) return live;
+        // Live Jenkins stays authoritative for which parameters exist; the catalogue only adds the
+        // Active Choices choices REST cannot provide — or stands in entirely when Jenkins is down.
+        return live.isEmpty() ? jobParamCatalogue.parameters(jobName) : jobParamCatalogue.enrich(jobName, live);
+    }
+
+    public Map<String, DynamicChoicesDto> dynamicChoices(String jobName, Map<String, String> values) {
+        return jobParamCatalogue.choices(jobName, values);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<JobParameterDto> liveJobParameters(String jobName) {
         String url = jenkinsConfig.baseUrl() + "/job/" + JenkinsHelper.encodeJobPath(jobName)
                 + "/api/json?tree=property[parameterDefinitions[name,type,choices,defaultParameterValue[value],description]]";
         try {

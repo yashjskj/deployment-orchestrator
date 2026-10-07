@@ -1,5 +1,6 @@
 package ai.msg.deploymentorchestrator.helpers;
 
+import ai.msg.deploymentorchestrator.model.dto.DynamicChoicesDto;
 import ai.msg.deploymentorchestrator.model.dto.JenkinsJobDto;
 import ai.msg.deploymentorchestrator.model.dto.JobParameterDto;
 import org.springframework.http.HttpHeaders;
@@ -7,6 +8,7 @@ import org.springframework.web.util.UriUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 
 /**
@@ -29,6 +31,12 @@ public interface JenkinsHelper {
      * entry per input the designer should render.
      */
     List<JobParameterDto> jobParameters(String jobName);
+
+    /**
+     * Choices each Active Choices parameter of the job offers for the values picked so far, from
+     * the bundled definitions (see JobParamCatalogue). Empty for a job without any.
+     */
+    Map<String, DynamicChoicesDto> dynamicChoices(String jobName, Map<String, String> values);
 
     /**
      * Basic-auth headers for the configured Jenkins credential, empty when none is configured.

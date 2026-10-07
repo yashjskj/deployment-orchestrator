@@ -22,7 +22,7 @@ frontend never sees any of them.
 | Multiple release flows | Named, versioned flows in `release_flow`; every save snapshots the previous definition to `release_flow_version`, so a bad edit can be restored |
 | Pre / deployment / post stages | Every flow has all three, executed in that order |
 | Parallel or sequential jobs | A stage is an ordered list of **groups**; groups run one after another, and each group is either `PARALLEL` (all its nodes at once) or `SEQUENTIAL` |
-| Jenkins jobs with dynamic build parameters | Parameter *definitions* are fetched live per job (`GET /api/jenkins/job-parameters?job=…`) and rendered per kind — choice → select, boolean → checkbox — so a job gaining a parameter shows up in the designer with no redeploy |
+| Jenkins jobs with dynamic build parameters | Parameter *definitions* are fetched live per job (`GET /api/jenkins/job-parameters?job=…`) and rendered per kind — choice → select, boolean → checkbox, text → textarea — so a job gaining a parameter shows up in the designer with no redeploy. Active Choices parameters cascade (CLOUD → REGION → ENV) from bundled definitions — see [Active Choices parameters](#active-choices-parameters) |
 | cURL steps | A pasted curl command line, tokenized and run against the `curl` binary — never a shell (see §6) |
 | DB queries with engine + host choice | Pick `AURORA_MYSQL` / `MYSQL` / `POSTGRES`, then a host from the list central config advertises for it. One shared username/password reaches every host |
 | State in the DB for tracking and rollback | One row per run, one row per node per run, one row per log line, plus the decision trail |
@@ -72,10 +72,8 @@ maven/wrapper/                   # maven-wrapper.jar + .properties (Maven 3.9.5)
 maven/settings/settings.xml      # msgai-artifact-repo credentials (copied from npm-service)
 Dockerfile                       # ARG BASE_IMAGE, tini -> start.sh, RDS CA bundle, curl
 start.sh                         # java -jar with -Dconfig.host.url / -Denv.* system properties
-build.Jenkinsfile                # devops@master shared library, java 23 build + docker image
-build-knox.Jenkinsfile           # gov/knox build (us-east-2)
-build-frontend.Jenkinsfile       # nodeBuild for the frontend image
-deploy.Jenkinsfile
+build-backend-knox.Jenkinsfile   # gov/knox javaBuildJar: java 23 build, image, ECS deploy (us-east-2)
+build-fronend-knox.Jenkinsfile   # gov/knox nodeBuild: frontend image, ECS deploy (name matches iac-gov seed.json)
 docker-compose.yml               # local MySQL + backend + frontend
 
 orchestrator-models/             # POJOs, enums, config binding — no Spring beyond binding
@@ -83,6 +81,7 @@ orchestrator-models/             # POJOs, enums, config binding — no Spring be
   config/DbTargetConfig          # orchestrator.db.* — credential + per-engine host lists
   config/ExecutionConfig         # orchestrator.execution.* — pool sizes and timeouts
   config/AuthConfig              # orchestrator.auth.* — Google client id, JWT, allowed domains
+  config/GithubConfig            # orchestrator.github.* — read-only token for folder listings
   model/enums/                   # StageType, ExecutionMode, NodeType, DbEngine, statuses, roles
   model/flow/                    # FlowDefinition -> FlowStage -> NodeGroup -> FlowNode (+ specs)
   model/dto/                     # request/response shapes
@@ -96,7 +95,7 @@ orchestrator-repository/         # persistence
 
 orchestrator-core/               # business logic
   helpers/                       # the controller-facing contracts, as interfaces
-    JenkinsHelper                # job catalogue (cached) + live parameter definitions
+    JenkinsHelper                # job catalogue (cached) + live parameter definitions + Active Choices
     DbTargetHelper               # engine/host catalogue and host validation
     FlowHelper                   # flow CRUD + version snapshots
     ExecutionHelper              # trigger / approve / reject / cancel / resume / retry / rollback
@@ -109,6 +108,11 @@ orchestrator-core/               # business logic
   helpers/FlowExecutionEngine    # the runner: stages -> groups -> nodes
   helpers/QueuedExecutionPoller  # safety net for approved runs nobody is driving
   helpers/AuditService           # append-only audit trail
+  helpers/JobParamCatalogue      # bundled Active Choices definitions and their evaluated choices
+  helpers/GithubContentsClient   # read-only GitHub folder listing (own client, cached 5 min)
+  util/                          # CommandLineTokenizer, Placeholders, EmailDomains,
+                                 # ReactiveChoiceRules (if/else-if Groovy read as data, never run)
+  resources/jenkins/             # job-params.json, script-sources.json
   security/                      # Google id_token verification, JWT issue/parse, login
 
 orchestrator-application/        # bootable module (produces the -exec.jar)
@@ -121,12 +125,12 @@ orchestrator-application/        # bootable module (produces the -exec.jar)
 
 frontend/
   Dockerfile                     # 2-stage: vite build -> prod-only runtime, tini entrypoint
-  server.js                      # `npm run server` — serves dist/ + proxies /api to the backend
+  server.js                      # serves dist/ + proxies /api to BACKEND_URL (`node server.js`)
   src/api.js                     # one place for the bearer token, error shape and 401 handling
   src/model.js                   # vocabulary shared with the backend enums
   src/App.jsx                    # session + hash routing
-  src/components/                # Login, Layout, FlowList, FlowDesigner, NodeEditor,
-                                 # ExecutionList, ExecutionDetail, UsersAdmin, Shared
+  src/components/                # Login, Layout, Logo, FlowList, FlowDesigner, FlowDiagram,
+                                 # NodeEditor, ExecutionList, ExecutionDetail, UsersAdmin, Shared
 ```
 
 ### One service, no app types
@@ -171,7 +175,8 @@ Everything is under `/api`. All of it requires a bearer token except the two sig
 | POST | `/api/executions/{id}/rollback` | RM | Prepare a rollback run |
 | GET | `/api/jenkins/jobs` | any | Cached job catalogue |
 | POST | `/api/jenkins/jobs/refresh` | SRE+ | Re-read the catalogue |
-| GET | `/api/jenkins/job-parameters?job=` | any | Live build-parameter definitions |
+| GET | `/api/jenkins/job-parameters?job=` | any | Live build-parameter definitions, Active Choices included |
+| POST | `/api/jenkins/job-parameters/choices` | any | Re-evaluate Active Choices for the values picked so far (`{job, values}`) |
 | GET | `/api/db/engines` | any | Engines with their configured hosts |
 | GET | `/api/users` | RM | Allowed-user list |
 | POST | `/api/users` | RM | Upsert by email |
@@ -204,12 +209,15 @@ sets from environment variables:
 
 
 Whatever the config service returns is added as a property source **above** the bundled
-`application-*.properties`, so nothing secret needs to be committed. If the call fails the client
+`application.properties`, so nothing secret needs to be committed. If the call fails the client
 retries 3× and falls back to the bundled files — which is what makes a local run work with
 `CONFIG_HOST` unset (the retry stack traces in the log are the client's own behaviour, not a
 misconfiguration).
 
-Any property can also be overridden by its `SCREAMING_SNAKE_CASE` environment variable.
+Any property can also be overridden by its `SCREAMING_SNAKE_CASE` environment variable — **except
+one the config service also returns**: the client adds its values with `addFirst`, above
+environment variables too, so for those keys an env var in the task definition is silently ignored.
+Keep each key in exactly one place. Values are read once at startup; a config push needs a redeploy.
 
 ### What has to be set for a real deployment
 
@@ -231,6 +239,10 @@ orchestrator.jenkins.user=...
 orchestrator.jenkins.token=...
 orchestrator.jenkins.job-filter-regex=.*      # narrow to declutter the job picker
 
+# github, read-only Contents access — lists choices for Active Choices parameters such as
+# config-update's ServiceName (jenkins/script-sources.json); without it those stay text boxes
+orchestrator.github.token=...
+
 # query targets — one credential for every host of every engine
 orchestrator.db.username=orchestrator
 orchestrator.db.password=...
@@ -248,6 +260,28 @@ unknown host at save time, and `DbQueryNodeExecutor` rejects it again at run tim
 > `orchestrator.db.engines.aurora-mysql.hosts` is `ORCHESTRATOR_DB_ENGINES_AURORA_MYSQL_HOSTS`.
 > There is one property per engine and no lenient key matching; `DbTargetConfigBindingTest` pins
 > this, because a misspelled name fails silently as an engine with no hosts.
+
+### Active Choices parameters
+
+Jenkins' REST api returns **no choices** for Active Choices parameters — they only exist as Groovy
+run on the build page — so on their own they would render as text boxes. For the jobs listed in
+`orchestrator-core/src/main/resources/jenkins/job-params.json` (same format as the Jenkins seed
+config; today `config-manager-operation-execution-new` and `config-update`), the designer shows them
+as selects that update when a referenced parameter changes. Nothing is executed, here or on Jenkins:
+
+- **Inline `paramGroovyScript`** in the usual if / else-if shape (`NAME == 'value'` joined by `&&`,
+  each branch returning a literal list) is read as data by `ReactiveChoiceRules`. Any other shape
+  is rejected and stays a text box, with a hint saying why.
+- **`paramScriptId`** (a Scriptler file on Jenkins) works only when `jenkins/script-sources.json`
+  maps it to the GitHub folder it lists — e.g. `loadConfigManagerServiceNamesFromGithub.groovy` →
+  `msgai/devops` `application_config_metadata/runtime_static_configs/{ClusterName}-existing`. That
+  needs `orchestrator.github.token`; without it the parameter stays a text box saying so.
+- `CHECKBOX` / `MULTI_SELECT` parameters render as a checkbox list and are sent comma-separated.
+- Live Jenkins stays authoritative for *which* parameters exist; the bundled file only adds choices
+  (and stands in entirely when Jenkins is unreachable).
+
+To cover another job, add its seed-config entry to `job-params.json` and redeploy. The copy does not
+follow the seed config automatically — update it when the job's parameters change.
 
 ### Google SSO setup
 
@@ -304,20 +338,20 @@ it can never silently re-grant access somebody revoked.
 dependencies — `msgai-config-client` among them — resolve without extra setup.
 
 ```bash
-./mvnw -s maven/settings/settings.xml test     # 46 tests
+./mvnw -s maven/settings/settings.xml test     # 77 tests
 ```
 
 Tests cover the logic that is easy to get subtly wrong and cheap to pin down: the curl tokenizer's
 behaviour on hostile and multi-line input, placeholder resolution, JDBC url construction per
-engine, engine/host matching, the flow validator's rejections, Jenkins folder-path encoding, and
-the model defaults (see the comment in `CurlSpec` for why those have a test at all).
+engine, engine/host matching, the flow validator's rejections, Jenkins folder-path encoding, the
+Active Choices rules and catalogue (against the real bundled file), and the model defaults (see the comment in `CurlSpec` for why those have a test at all).
 
 ---
 
 ## 8. Run it: docker compose
 
 ```bash
-cp .env.example .env                          # fill in GOOGLE_CLIENT_ID, JWT_SECRET, JENKINS_*
+cp .env.example .env                          # fill in GOOGLE_CLIENT_ID, JWT_SECRET, JENKINS_*, GITHUB_TOKEN
 ./mvnw -s maven/settings/settings.xml clean package -DskipTests
 docker compose up --build
 ```
@@ -325,7 +359,7 @@ docker compose up --build
 | Service | Address | Notes |
 |---|---|---|
 | `mysql` | `localhost:3306` | schema auto-applied from `sql/schema.sql` on a fresh volume |
-| `backend` | `localhost:7432` | AWS credentials mounted read-only from `~/.aws` |
+| `backend` | `localhost:7432` | health at `/actuator/health` |
 | `frontend` | `localhost:3000` | production bundle, `BACKEND_URL=http://backend:7432` |
 
 Compose overrides the backend's `BASE_IMAGE` with a public `eclipse-temurin:23-jdk-alpine` so it
@@ -366,11 +400,49 @@ server was doing: serve `frontend/dist` (immutable caching on Vite's content-has
 prefix — the bundle calls the backend with **relative** urls, so `/api` has to be same-origin with
 the page. An unreachable backend gets a clear `502` rather than the app shell.
 
-It reads `PORT` (default `8080`) and `BACKEND_URL` (default `http://localhost:7432`).
-`GET /healthz` backs the healthcheck.
+It reads `PORT` (default `8080`) and `BACKEND_URL` (default `http://localhost:7432`, with a
+startup warning when unset — on ECS it must be set, see below). `GET /healthz` backs the
+healthcheck; the image itself defines none, so compose and the ECS task definition each declare it.
 
 `frontend/Dockerfile` is two-stage by necessity: `vite` and `@vitejs/plugin-react` are
 devDependencies, so the prod-only `npm ci --omit=dev` runtime stage cannot build the bundle.
+
+### ECS: two services
+
+Backend and frontend are separate ECS services, each redeployed by its own pipeline. The pipelines
+only run `aws ecs update-service --force-new-deployment` against a service that already exists, so
+the task definitions — and every environment variable below — are created and changed in ECS, not
+in this repo.
+
+| | Backend | Frontend |
+|---|---|---|
+| ECS service | `deployment-orchestrator-backend` | `deployment-orchestrator-frontend` |
+| Image (ECR) | `deployment-orchestrator-backend` | `deployment-orchestrator-frontend` |
+| Pipeline | `build-backend-knox.Jenkinsfile` | `build-fronend-knox.Jenkinsfile` |
+| Container port | `7432` | `8080` |
+| Environment | `APP_ENV`, `CONFIG_HOST`, `CONFIG_SERVICE_NAME=deployment-orchestrator`, `REGION`, `XMS_VALUE`, `XMX_VALUE` | `BACKEND_URL=http://<backend internal address>:7432`, `PORT=8080` |
+| Health check | `curl -fsS http://127.0.0.1:7432/actuator/health` | `node -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"` (no curl in the image) |
+| Reachable from | the frontend only | the load balancer users hit |
+
+- **`BACKEND_URL` is the one setting that makes the pair work.** The two run in different tasks, so
+  the frontend's `localhost` default is wrong on ECS. Point it at the backend's internal address —
+  an ECS Service Connect / Cloud Map name for `deployment-orchestrator-backend`, or an internal load balancer in
+  front of it. The browser never calls the backend directly: the bundle uses relative `/api` urls
+  and the frontend proxies them, so CORS stays out of the picture.
+- **Security groups:** the backend's allows `7432` from the frontend's security group (plus the
+  internal load balancer's, if you use one) and nothing else; only the frontend is behind the
+  user-facing load balancer.
+- **Idle timeouts:** `server.js` never times out a proxied request, but each load balancer on the
+  path cuts idle connections at 60s by default — raise it (e.g. 300s) so a slow Jenkins call is
+  not dropped mid-request.
+- **Memory:** the backend heap is fixed by `XMX_VALUE`; give the container roughly 512 MB above it
+  for non-heap memory and curl subprocesses, or it is killed for exceeding its limit.
+- **Deploys are independent.** While the backend redeploys the frontend answers `/api` with a clear
+  `502` and recovers by itself. A backend deploy does fail any release that is mid-run (a replaced
+  task stops heartbeating, and ECS allows at most 120s to stop), so deploy it outside release
+  windows.
+- **Google SSO:** add the frontend's public hostname to the OAuth client's authorised JavaScript
+  origins (see above).
 
 ---
 

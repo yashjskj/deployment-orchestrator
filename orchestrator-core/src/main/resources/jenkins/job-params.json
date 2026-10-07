@@ -1,0 +1,218 @@
+[
+    {
+        "name": "devops",
+        "jobName": "config-manager-operation-execution-new",
+        "scriptPath": "Jenkinsfiles/awsSecretManagerForConfigManager.Jenkinsfile",
+        "jobParams": [
+            {
+                "paramDisplayName": "CLOUD",
+                "paramName": ["AWS", "AZURE"],
+                "paramDescription": "Choose Cloud - AWS or AZURE",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "ACTION",
+                "paramName": [
+                    "create-update-secret-with-version",
+                    "get-all-secrets-keys",
+                    "revert-to-previous",
+                    "revert-to-version",
+                    "list-versions"
+                ],
+                "paramDescription": "Choose your Config manager Operation Type?",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "REGION",
+                "paramDescription": "Choose Region.",
+                "paramType": "activeChoiceReactiveParam",
+                "paramChoiceType": "SINGLE_SELECT",
+                "paramReferencedParameter": "CLOUD",
+                "paramGroovyScript": "if ( CLOUD == 'AWS') { \n    return ['us-east-1', 'us-west-2', 'ap-southeast-1', 'eu-central-1'] \n} else if ( CLOUD == 'AZURE' ) { \n    return ['us-east-1'] \n}"
+            },
+            {
+                "paramDisplayName": "ENV",
+                "paramDescription": "Choose your ENV for US Only.",
+                "paramType": "activeChoiceReactiveParam",
+                "paramChoiceType": "SINGLE_SELECT",
+                "paramReferencedParameter": "REGION, CLOUD",
+                "paramGroovyScript": "if (CLOUD == 'AWS' && REGION == 'us-east-1') { \n    return ['qa', 'qainternal', 'usprod'] \n}"
+            },
+            {
+                "paramDisplayName": "SECRET_NAME",
+                "paramDescription": "Select Secret Name",
+                "paramType": "activeChoiceReactiveParam",
+                "paramChoiceType": "SINGLE_SELECT",
+                "paramReferencedParameter": "REGION,ENV,CLOUD",
+                "paramGroovyScript": "if ( CLOUD == 'AWS' && REGION == 'us-east-1' && ENV == 'qa' ) { \n    return ['qa-platform-configs', 'qa-ds-configs', 'qa-analytics-configs', 'qa-devops-configs', 'qa-beta-platform-configs', 'qa-beta-ds-configs', 'qa-beta-analytics-configs', 'qa-beta-devops-configs', 'qa-gamma-platform-configs', 'qa-gamma-ds-configs', 'qa-gamma-analytics-configs', 'qa-gamma-devops-configs'] \n} else if ( CLOUD == 'AWS' &&  REGION == 'us-east-1' && ENV == 'qainternal' ) { \n    return ['qainternal-platform-configs','qainternal-analytics-configs', 'qainternal-ds-configs', 'qainternal-devops-configs'] \n} else if ( CLOUD == 'AWS' && REGION == 'us-east-1' && ENV == 'usprod' ) { \n    return ['us-platform-configs','us-analytics-configs', 'us-ds-configs', 'us-devops-configs', 'us-beta-platform-configs','us-beta-analytics-configs', 'us-beta-ds-configs', 'us-beta-devops-configs'] \n} else if ( CLOUD == 'AWS' && REGION == 'us-west-2') { \n    return ['usdr-platform-configs','usdr-analytics-configs', 'usdr-ds-configs', 'usdr-devops-configs'] \n} else if ( CLOUD == 'AWS' &&  REGION == 'eu-central-1' ) { \n    return ['eu-platform-configs','eu-analytics-configs', 'eu-ds-configs', 'eu-devops-configs'] \n} else if ( CLOUD == 'AWS' &&  REGION == 'ap-southeast-1' ) { \n    return ['sg-platform-configs','sg-analytics-configs', 'sg-ds-configs', 'sg-devops-configs'] \n} else if ( CLOUD == 'AZURE' &&  REGION == 'us-east-1' ) { \n    return ['azus-platform-configs','azus-analytics-configs', 'azus-ds-configs', 'azus-devops-configs'] \n}"
+            },
+            {
+                "paramDisplayName": "CMR_NUMBER",
+                "paramName": "CMR-",
+                "paramDescription": "Please mention CMR number & make sure CMR is in Deploy Ready State. Example: CMR-221 \n (Note: In the case of the 'get-all-secrets-keys' and 'list-versions' action, you can leave this field blank.)",
+                "paramType": "stringParam"
+            },
+            {
+                "paramDisplayName": "JSON_STRING",
+                "paramName": "{}",
+                "paramDescription": "Enter Key value pair for secret \n (Note: In the action other than 'create-update-secret-with-version', you can leave this field blank.) If you want your value as string then pass it in double quotes otherwise pass with the value without quotes. Example is mentioned below \n '{\n  \"username\": \"test\",\n  \"pin\": 1001,\n  \"company\": \"netomi\",\n  \"password\": \"test@123\"\n}'",
+                "paramType": "textParam"
+            },
+            {
+                "paramDisplayName": "ROLLBACK_VERSION",
+                "paramName": "CMR-",
+                "paramDescription": "Enter the rollback version to revert to a particular version \n (Note: fill only in the case of revert-to-version action.)",
+                "paramType": "stringParam"
+            }
+        ]
+    },
+    {
+        "name": "devops",
+        "jobName": "config-update",
+        "scriptPath": "Jenkinsfiles/configServiceUpdate.Jenkinsfile",
+        "jobParams": [
+            {
+                "paramDisplayName": "AccountId",
+                "paramName": ["817265962114"],
+                "paramDescription": "Choose the aws Account ID.",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "Environment",
+                "paramName": [
+                    "euprod", "sgprod", "usprod", "usdr", "usprod-beta",
+                    "qa", "qa-beta", "qa-gamma", "qainternal", "azus"
+                ],
+                "paramDescription": "Choose the environment.",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "ClusterName",
+                "paramName": ["platform", "ds", "devops", "analytics"],
+                "paramDescription": "Choose the cluster eg platform or ds.",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "CmrNumber",
+                "paramName": "CMR-",
+                "paramDescription": "Provide the number of the cmr eg CMR-232",
+                "paramType": "stringParam"
+            },
+            {
+                "paramDisplayName": "ServiceName",
+                "paramType": "activeChoiceReactiveParam",
+                "paramDescription": "Select the Service Name",
+                "paramChoiceType": "CHECKBOX",
+                "paramReferencedParameter": "ClusterName",
+                "paramScriptId": "loadConfigManagerServiceNamesFromGithub.groovy"
+            },
+            {
+                "paramDisplayName": "BRANCH",
+                "paramName": "master",
+                "paramDescription": "Specify branch for config building. Use only master for prod configs.",
+                "paramType": "textParam"
+            }
+        ]
+    },
+    {
+        "jobName": "config-manager-update",
+        "name": "iac-gov",
+        "scriptPath": "devops/Jenkinsfiles/configServiceUpdate.Jenkinsfile",
+        "jobParams": [
+            {
+                "paramDisplayName": "Environment",
+                "paramName": [
+                    "qa-gov"
+                ],
+                "paramDescription": "Choose the environment.",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "ClusterName",
+                "paramName": [
+                    "platform",
+                    "ds",
+                    "devops",
+                    "analytics"
+                ],
+                "paramDescription": "Choose the cluster eg platform or ds.",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "CmrNumber",
+                "paramName": "CMR-",
+                "paramDescription": "Provide the number of the cmr eg CMR-232",
+                "paramType": "stringParam"
+            },
+            {
+                "paramDisplayName": "ServiceName",
+                "paramType": "activeChoiceReactiveParam",
+                "paramDescription": "Select the Service Name",
+                "paramChoiceType": "CHECKBOX",
+                "paramReferencedParameter": "ClusterName",
+                "paramScriptId": "loadConfigManagerServiceNamesFromGithubIACGov.groovy"
+            },
+            {
+                "paramDisplayName": "BRANCH",
+                "paramName": "master",
+                "paramDescription": "Specify branch for config building. Use only master for prod configs.",
+                "paramType": "textParam"
+            }
+        ]
+    },
+    {
+        "name": "iac-gov",
+        "jobName": "config-secrets-execution",
+        "scriptPath": "devops/Jenkinsfiles/awsSecretManagerForConfigManager.Jenkinsfile",
+        "jobParams": [
+            {
+                "paramDisplayName": "ACTION",
+                "paramName": [
+                    "create-update-secret-with-version",
+                    "get-all-secrets-keys",
+                    "revert-to-previous",
+                    "revert-to-version",
+                    "list-versions"
+                ],
+                "paramDescription": "Choose your Config manager Operation Type?",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "REGION",
+                "paramDescription": "Choose Region.",
+                "paramType": "activeChoiceReactiveParam",
+                "paramChoiceType": "SINGLE_SELECT",
+                "paramReferencedParameter": "",
+                "paramGroovyScript": "return ['us-east-2']"
+            },
+            {
+                "paramDisplayName": "ENV",
+                "paramDescription": "Choose your ENV for US Only.",
+                "paramType": "activeChoiceReactiveParam",
+                "paramChoiceType": "SINGLE_SELECT",
+                "paramReferencedParameter": "REGION",
+                "paramGroovyScript": "if (REGION == 'us-east-2') { \n    return ['qa-gov'] \n}"
+            },
+            {
+                "paramDisplayName": "SECRET_NAME",
+                "paramDescription": "Select Secret Name",
+                "paramType": "activeChoiceReactiveParam",
+                "paramChoiceType": "SINGLE_SELECT",
+                "paramReferencedParameter": "REGION,ENV",
+                "paramGroovyScript": "if ( REGION == 'us-east-2' && ENV == 'qa-gov' ) { \n    return ['qa-gov-platform-configs', 'qa-gov-ds-configs', 'qa-gov-analytics-configs', 'qa-gov-devops-configs'] \n} else if ( REGION == 'us-east-1' && ENV == 'prod-gov' ) { \n    return []  \n}"
+            },
+            {
+                "paramDisplayName": "JSON_STRING",
+                "paramName": "{}",
+                "paramDescription": "Enter Key value pair for secret \n (Note: In the action other than 'create-update-secret-with-version', you can leave this field blank.) If you want your value as string then pass it in double quotes otherwise pass with the value without quotes. Example is mentioned below \n '{\n  \"username\": \"test\",\n  \"pin\": 1001,\n  \"company\": \"netomi\",\n  \"password\": \"test@123\"\n}'",
+                "paramType": "textParam"
+            },
+            {
+                "paramDisplayName": "ROLLBACK_VERSION",
+                "paramName": "CMR-",
+                "paramDescription": "Enter the rollback version to revert to a particular version \n (Note: fill only in the case of revert-to-version action.)",
+                "paramType": "stringParam"
+            }
+        ]
+    }
+]

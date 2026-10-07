@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { api } from "../api.js";
 import { Btn, Field, Input, Mono, Pill, Select, Textarea, Toggle } from "./Shared.jsx";
 import { NODE_TYPES, blankNode, nodeTypeIcon } from "../model.js";
 
@@ -12,6 +13,9 @@ import { NODE_TYPES, blankNode, nodeTypeIcon } from "../model.js";
  * always matches the job as it is right now, not as it was when the flow was written. Values the
  * flow already carries for parameters the job no longer declares are still shown, under a warning,
  * rather than silently dropped: those are usually a renamed parameter somebody needs to notice.
+ *
+ * Active Choices parameters (`dynamic`) cascade: their choices depend on other parameters'
+ * values, so they are re-fetched whenever a referenced value changes (CLOUD → REGION → ENV).
  *
  * Query hosts are constrained to what the backend advertises per engine. A free-text host would be
  * rejected at save time anyway, so offering one would only invite the mistake.
@@ -42,7 +46,34 @@ export default function NodeEditor({
     if (node.type === "JENKINS_JOB" && jobName) onLoadJobParams(jobName);
   }, [node.type, jobName, onLoadJobParams]);
 
-  const params = jobParams[jobName];
+  const explicitValues = node.jenkins?.parameters || {};
+  const loadedParams = jobParams[jobName];
+  const hasDynamic = !!loadedParams?.some((parameter) => parameter.dynamic);
+  // Only values some reactive parameter reads should trigger a re-fetch, not every keystroke.
+  const referenced = [...new Set((loadedParams || []).flatMap((parameter) => parameter.referencedParameters || []))];
+  const dependencyKey = JSON.stringify(referenced.sort().map((name) => [name, explicitValues[name] ?? null]));
+  const [liveChoices, setLiveChoices] = useState(null);
+
+  useEffect(() => {
+    if (!hasDynamic) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api
+        .jobChoices(jobName, explicitValues)
+        .then((choices) => !cancelled && setLiveChoices({ jobName, choices: choices || {} }))
+        .catch(() => {});
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // explicitValues is deliberately read, not tracked: dependencyKey covers the values that matter.
+  }, [jobName, hasDynamic, dependencyKey]);
+
+  const params = loadedParams?.map((parameter) => {
+    const live = liveChoices?.jobName === jobName ? liveChoices.choices[parameter.name] : null;
+    return parameter.dynamic && live ? { ...parameter, choices: live.choices || [] } : parameter;
+  });
   const declaredNames = new Set((params || []).map((parameter) => parameter.name));
   const orphanValues = Object.keys(node.jenkins?.parameters || {}).filter((name) => !declaredNames.has(name));
 
@@ -176,7 +207,9 @@ export default function NodeEditor({
                     <JenkinsParamInput
                       key={parameter.name}
                       parameter={parameter}
-                      value={node.jenkins?.parameters?.[parameter.name] ?? parameter.default ?? ""}
+                      value={
+                        explicitValues[parameter.name] ?? (parameter.dynamic ? "" : parameter.default ?? "")
+                      }
                       readOnly={readOnly}
                       onChange={(value) =>
                         setJenkins({
@@ -335,11 +368,61 @@ export default function NodeEditor({
 
 /** Renders the input a Jenkins parameter definition actually calls for. */
 function JenkinsParamInput({ parameter, value, onChange, readOnly }) {
-  const isBoolean = (parameter.type || "").includes("Boolean");
-  const hasChoices = Array.isArray(parameter.choices) && parameter.choices.length > 0;
+  const type = parameter.type || "";
+  const isBoolean = type.includes("Boolean");
+  const choices = Array.isArray(parameter.choices) ? parameter.choices : [];
+  const hasChoices = choices.length > 0;
+  // An Active Choices parameter the orchestrator has no definition for: Jenkins' REST api gives
+  // no choices for these, so the best available is a text box that says so.
+  const isUnresolvedActiveChoice = !parameter.dynamic && /^(Cascade)?ChoiceParameter$/.test(type);
+  const dependsOn = (parameter.referencedParameters || []).join(", ");
+
+  const hint =
+    [
+      parameter.description,
+      parameter.choicesError,
+      isUnresolvedActiveChoice && !parameter.choicesError
+        ? "Active Choices parameter with no bundled definition — type the value."
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || undefined;
+
+  if (parameter.dynamic && parameter.multiSelect) {
+    return (
+      <MultiSelectInput
+        parameter={parameter}
+        choices={choices}
+        value={value}
+        onChange={onChange}
+        readOnly={readOnly}
+        hint={hint}
+      />
+    );
+  }
+
+  if (parameter.dynamic) {
+    // A stored value the current upstream picks no longer offer is kept and flagged, never
+    // silently swapped — it may be a ${placeholder}, or the upstream change may be the mistake.
+    const options =
+      value && !choices.includes(value)
+        ? [...choices, { value, label: `${value} (not offered for the current selection)` }]
+        : choices;
+    return (
+      <Field label={parameter.name} hint={hint}>
+        <Select
+          value={value}
+          disabled={readOnly || options.length === 0}
+          onChange={onChange}
+          options={options}
+          placeholder={hasChoices ? "Select…" : `No choices yet — pick ${dependsOn || "the parameters above"} first`}
+        />
+      </Field>
+    );
+  }
 
   return (
-    <Field label={parameter.name} hint={parameter.description || undefined}>
+    <Field label={parameter.name} hint={hint}>
       {isBoolean ? (
         <Toggle
           checked={value === true || value === "true"}
@@ -348,11 +431,64 @@ function JenkinsParamInput({ parameter, value, onChange, readOnly }) {
           label={value === "true" ? "true" : "false"}
         />
       ) : hasChoices ? (
-        <Select value={value} disabled={readOnly} onChange={onChange} options={parameter.choices} />
+        <Select value={value} disabled={readOnly} onChange={onChange} options={choices} />
+      ) : type.includes("Text") ? (
+        <Textarea value={value} disabled={readOnly} onChange={onChange} rows={3} placeholder={parameter.default || ""} />
       ) : (
         <Input value={value} disabled={readOnly} onChange={onChange} mono placeholder={parameter.default || ""} />
       )}
     </Field>
+  );
+}
+
+/**
+ * Checkbox list for a CHECKBOX / MULTI_SELECT Active Choices parameter. The value is the picked
+ * choices comma-separated, which is how Active Choices itself submits them to the build.
+ */
+function MultiSelectInput({ parameter, choices, value, onChange, readOnly, hint }) {
+  const picked = String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const offPicklist = picked.filter((item) => !choices.includes(item));
+  const toggle = (choice, checked) => {
+    const next = checked ? [...picked, choice] : picked.filter((item) => item !== choice);
+    onChange(next.join(","));
+  };
+
+  // Not a <Field>: that is a <label>, and a label wrapping several checkboxes misroutes clicks.
+  return (
+    <div>
+      <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}>
+        {parameter.name.toUpperCase()}
+      </div>
+      {choices.length === 0 && offPicklist.length === 0 ? (
+        <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
+          No choices yet — pick {(parameter.referencedParameters || []).join(", ") || "the parameters above"} first.
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px" }}>
+          {[...choices, ...offPicklist].map((choice) => (
+            <label
+              key={choice}
+              style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontFamily: "var(--font-data)" }}
+            >
+              <input
+                type="checkbox"
+                checked={picked.includes(choice)}
+                disabled={readOnly}
+                onChange={(event) => toggle(choice, event.target.checked)}
+              />
+              <span style={{ color: choices.includes(choice) ? "var(--text)" : "var(--warning)" }}>
+                {choice}
+                {!choices.includes(choice) && " (not offered for the current selection)"}
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+      {hint && <div style={{ fontSize: 10, color: "var(--text-faint)", marginTop: 5, lineHeight: 1.5 }}>{hint}</div>}
+    </div>
   );
 }
 

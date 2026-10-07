@@ -15,6 +15,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const PORT = Number(process.env.PORT || 8080)
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:7432'
+if (!process.env.BACKEND_URL) {
+  // Right for a local run, wrong on ECS where the backend is a separate service — say so up front
+  // rather than letting every /api call 502.
+  console.warn(`BACKEND_URL is not set; proxying /api to ${BACKEND_URL}`)
+}
 const DIST_DIR = path.join(__dirname, 'dist')
 
 const app = express()
