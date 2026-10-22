@@ -15,12 +15,17 @@ import ai.msg.deploymentorchestrator.model.flow.FlowStage;
 import ai.msg.deploymentorchestrator.model.flow.NodeGroup;
 import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.FlowExecutionEntity;
 import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.NodeExecutionEntity;
+import ai.msg.deploymentorchestrator.util.JsonEvent;
+import ai.msg.deploymentorchestrator.util.LoggerEnums.JSON_LOGGER_FIELDS;
+import ai.msg.deploymentorchestrator.util.LoggerEnums.MODULE_NAME;
 import jakarta.annotation.PreDestroy;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -111,7 +116,12 @@ public class FlowExecutionEngine {
                 drive(executionId);
             }
             catch (Exception e) {
-                log.error("Execution {} crashed: {}", executionId, e.getMessage(), e);
+                JsonEvent.of(MODULE_NAME.flow_engine, "execution_crashed")
+                        .field(JSON_LOGGER_FIELDS.executionId, executionId)
+                        .field(JSON_LOGGER_FIELDS.executionStatus, ExecutionStatus.FAILED)
+                        .field(JSON_LOGGER_FIELDS.error, e.getMessage())
+                        .exception(e)
+                        .error("Execution crashed with an internal orchestrator error");
                 store.log(executionId, "ERROR", "Internal orchestrator error: " + e.getMessage(), null);
                 store.updateStatus(executionId, ExecutionStatus.FAILED, null);
             }
@@ -143,6 +153,15 @@ public class FlowExecutionEngine {
                 : new LinkedHashMap<>(entity.getMetadata());
         NodeExecutionContext context = new NodeExecutionContext(executionId, metadata);
 
+        Map<JSON_LOGGER_FIELDS, Object> runFields = new LinkedHashMap<>();
+        runFields.put(JSON_LOGGER_FIELDS.executionId, executionId);
+        runFields.put(JSON_LOGGER_FIELDS.flowName, entity.getFlowName());
+        runFields.put(JSON_LOGGER_FIELDS.flowVersion, entity.getFlowVersion());
+        runFields.put(JSON_LOGGER_FIELDS.runAttempt, entity.getAttempt());
+        Instant runStart = Instant.now();
+        JsonEvent.of(MODULE_NAME.flow_engine, "execution_started").fields(runFields)
+                .info(entity.getAttempt() > 1 ? "Resuming execution" : "Starting execution");
+
         store.log(executionId, "INFO", entity.getAttempt() > 1
                 ? "▶ Resuming " + entity.getFlowName() + " (attempt " + entity.getAttempt() + ")"
                 : "▶ Starting " + entity.getFlowName() + " v" + entity.getFlowVersion(), null);
@@ -153,7 +172,27 @@ public class FlowExecutionEngine {
             store.updateStatus(executionId, ExecutionStatus.RUNNING, stage.getStage());
             store.log(executionId, "INFO", "── " + label(stage.getStage()) + " ──", null);
 
-            StageOutcome outcome = runStage(executionId, stage, context);
+            Map<JSON_LOGGER_FIELDS, Object> stageFields = new LinkedHashMap<>(runFields);
+            stageFields.put(JSON_LOGGER_FIELDS.stage, stage.getStage());
+            Instant stageStart = Instant.now();
+            JsonEvent.of(MODULE_NAME.flow_engine, "stage_started").fields(stageFields).info("Stage started");
+
+            StageOutcome outcome = runStage(executionId, stage, context, stageFields);
+            JsonEvent stageEvent = JsonEvent.of(MODULE_NAME.flow_engine, "stage_finished").fields(stageFields)
+                    .field(JSON_LOGGER_FIELDS.executionStatus, outcome)
+                    .field(JSON_LOGGER_FIELDS.durationMs, millisSince(stageStart));
+            if (outcome == StageOutcome.FAILED) stageEvent.error("Stage failed");
+            else if (outcome == StageOutcome.COMPLETED) stageEvent.info("Stage completed");
+            else stageEvent.warn("Stage stopped: " + outcome);
+
+            if (outcome != StageOutcome.COMPLETED) {
+                ExecutionStatus runStatus = switch (outcome) {
+                    case PAUSED -> ExecutionStatus.PAUSED;
+                    case CANCELLED -> ExecutionStatus.CANCELLED;
+                    default -> ExecutionStatus.FAILED;
+                };
+                logRunFinished(stageFields, runStatus, runStart);
+            }
             if (outcome == StageOutcome.PAUSED) {
                 // A manual gate is holding the release; the run stays PAUSED and a resume
                 // re-enters here and skips everything already done.
@@ -176,6 +215,18 @@ public class FlowExecutionEngine {
 
         store.log(executionId, "SUCCESS", "✓ " + entity.getFlowName() + " finished successfully", null);
         store.updateStatus(executionId, ExecutionStatus.SUCCESS, StageType.POST_DEPLOYMENT);
+        logRunFinished(runFields, ExecutionStatus.SUCCESS, runStart);
+    }
+
+    private void logRunFinished(Map<JSON_LOGGER_FIELDS, Object> where, ExecutionStatus status, Instant runStart) {
+        JsonEvent event = JsonEvent.of(MODULE_NAME.flow_engine, "execution_finished").fields(where)
+                .field(JSON_LOGGER_FIELDS.executionStatus, status)
+                .field(JSON_LOGGER_FIELDS.durationMs, millisSince(runStart));
+        switch (status) {
+            case SUCCESS -> event.info("Execution finished successfully");
+            case FAILED -> event.error("Execution failed");
+            default -> event.warn("Execution stopped: " + status);
+        }
     }
 
     private enum StageOutcome {
@@ -185,11 +236,16 @@ public class FlowExecutionEngine {
         CANCELLED
     }
 
-    private StageOutcome runStage(String executionId, FlowStage stage, NodeExecutionContext context) {
+    private StageOutcome runStage(String executionId, FlowStage stage, NodeExecutionContext context,
+                                  Map<JSON_LOGGER_FIELDS, Object> stageFields) {
         List<NodeGroup> groups = stage.getGroups();
         for (int groupIndex = 0; groupIndex < groups.size(); groupIndex++) {
             NodeGroup group = groups.get(groupIndex);
             if (cancelRequested.contains(executionId)) return StageOutcome.CANCELLED;
+
+            Map<JSON_LOGGER_FIELDS, Object> groupFields = new LinkedHashMap<>(stageFields);
+            groupFields.put(JSON_LOGGER_FIELDS.groupName, group.getName());
+            groupFields.put(JSON_LOGGER_FIELDS.groupMode, group.getMode());
 
             List<FlowNode> todo = new ArrayList<>();
             for (FlowNode node : group.getNodes() == null ? List.<FlowNode>of() : group.getNodes()) {
@@ -197,12 +253,17 @@ public class FlowExecutionEngine {
 
                 if (!node.isEnabled()) {
                     store.markNodeStatus(executionId, node.getId(), NodeStatus.SKIPPED);
+                    nodeEvent("node_skipped", groupFields, node).field(JSON_LOGGER_FIELDS.nodeStatus, NodeStatus.SKIPPED)
+                            .info("Node skipped — disabled in the flow");
                     continue;
                 }
                 if (stored.map(row -> row.getStatus() != null && row.getStatus().isTerminalSuccessful())
                         .orElse(false)) {
                     store.log(executionId, "INFO",
                             "⏭ " + node.getName() + " already succeeded — not re-run", node.getId());
+                    nodeEvent("node_skipped", groupFields, node)
+                            .field(JSON_LOGGER_FIELDS.nodeStatus, stored.get().getStatus())
+                            .info("Node skipped — already succeeded in an earlier attempt");
                     continue;
                 }
                 todo.add(node);
@@ -214,6 +275,9 @@ public class FlowExecutionEngine {
             for (FlowNode node : todo) {
                 if (node.getType() == NodeType.MANUAL_GATE) {
                     store.markNodeStatus(executionId, node.getId(), NodeStatus.WAITING_APPROVAL);
+                    nodeEvent("node_waiting_approval", groupFields, node)
+                            .field(JSON_LOGGER_FIELDS.nodeStatus, NodeStatus.WAITING_APPROVAL)
+                            .warn("Manual gate reached — waiting for a release manager to resume");
                     store.log(executionId, "WARN",
                             "⏸ Waiting at manual gate '" + node.getName() + "' — a release manager must resume",
                             node.getId());
@@ -227,8 +291,8 @@ public class FlowExecutionEngine {
                             + (group.getMode() == ExecutionMode.PARALLEL ? "in parallel" : "one after another"), null);
 
             boolean groupOk = group.getMode() == ExecutionMode.PARALLEL
-                    ? runParallel(executionId, todo, context)
-                    : runSequential(executionId, todo, context);
+                    ? runParallel(executionId, todo, context, groupFields)
+                    : runSequential(executionId, todo, context, groupFields);
 
             if (!groupOk) return StageOutcome.FAILED;
             if (cancelRequested.contains(executionId)) return StageOutcome.CANCELLED;
@@ -236,10 +300,11 @@ public class FlowExecutionEngine {
         return StageOutcome.COMPLETED;
     }
 
-    private boolean runSequential(String executionId, List<FlowNode> nodes, NodeExecutionContext context) {
+    private boolean runSequential(String executionId, List<FlowNode> nodes, NodeExecutionContext context,
+                                  Map<JSON_LOGGER_FIELDS, Object> groupFields) {
         for (FlowNode node : nodes) {
             if (cancelRequested.contains(executionId)) return true;
-            if (!runNodeWithRetries(executionId, node, context) && !node.isContinueOnFailure()) {
+            if (!runNodeWithRetries(executionId, node, context, groupFields) && !node.isContinueOnFailure()) {
                 return false;
             }
         }
@@ -253,10 +318,12 @@ public class FlowExecutionEngine {
      * the others would leave Jenkins builds running with no record of how they ended. The group
      * fails if any node failed and was not marked continue-on-failure.
      */
-    private boolean runParallel(String executionId, List<FlowNode> nodes, NodeExecutionContext context) {
+    private boolean runParallel(String executionId, List<FlowNode> nodes, NodeExecutionContext context,
+                                Map<JSON_LOGGER_FIELDS, Object> groupFields) {
         List<CompletableFuture<Boolean>> futures = nodes.stream()
                 .map(node -> CompletableFuture.supplyAsync(
-                        () -> runNodeWithRetries(executionId, node, context) || node.isContinueOnFailure(),
+                        () -> runNodeWithRetries(executionId, node, context, groupFields)
+                                || node.isContinueOnFailure(),
                         nodePool))
                 .toList();
 
@@ -266,7 +333,10 @@ public class FlowExecutionEngine {
                 allOk &= future.join();
             }
             catch (Exception e) {
-                log.error("Parallel node in execution {} threw: {}", executionId, e.getMessage(), e);
+                JsonEvent.of(MODULE_NAME.flow_engine, "parallel_node_crashed").fields(groupFields)
+                        .field(JSON_LOGGER_FIELDS.error, e.getMessage())
+                        .exception(e)
+                        .error("A parallel node threw outside its executor");
                 allOk = false;
             }
         }
@@ -274,45 +344,117 @@ public class FlowExecutionEngine {
     }
 
     /** @return true when the node ended in a state the flow can continue from */
-    private boolean runNodeWithRetries(String executionId, FlowNode node, NodeExecutionContext context) {
+    private boolean runNodeWithRetries(String executionId, FlowNode node, NodeExecutionContext context,
+                                       Map<JSON_LOGGER_FIELDS, Object> groupFields) {
         int attempts = Math.max(0, node.getMaxRetries()) + 1;
         NodeOutcome outcome = null;
+        Instant nodeStart = Instant.now();
 
         for (int attempt = 1; attempt <= attempts; attempt++) {
             store.markNodeRunning(executionId, node.getId(), attempt);
             store.log(executionId, "RUNNING", "▸ " + node.getName() + " ("
                     + node.getType() + (attempts > 1 ? ", attempt " + attempt + "/" + attempts : "") + ")",
                     node.getId());
+            nodeEvent("node_started", groupFields, node)
+                    .field(JSON_LOGGER_FIELDS.nodeStatus, NodeStatus.RUNNING)
+                    .field(JSON_LOGGER_FIELDS.attempt, attempt)
+                    .field(JSON_LOGGER_FIELDS.maxAttempts, attempts)
+                    .info("Node started");
 
+            Instant attemptStart = Instant.now();
             try {
                 outcome = executors.forType(node.getType()).execute(node, context);
             }
             catch (Exception e) {
                 // An executor that throws is a bug, not an expected failure; record it as one.
-                log.error("Executor for node '{}' threw: {}", node.getName(), e.getMessage(), e);
+                nodeEvent("node_executor_crashed", groupFields, node)
+                        .field(JSON_LOGGER_FIELDS.attempt, attempt)
+                        .field(JSON_LOGGER_FIELDS.error, e.getMessage())
+                        .exception(e)
+                        .error("Node executor threw");
                 outcome = NodeOutcome.failed(null, null, "Executor error: " + e.getMessage(), null);
             }
 
             if (outcome.success()) {
                 store.markNodeFinished(executionId, node.getId(), NodeStatus.SUCCESS, outcome);
                 store.log(executionId, "SUCCESS", "  ✓ " + node.getName(), node.getId());
+                nodeOutcomeEvent("node_finished", groupFields, node, outcome, NodeStatus.SUCCESS,
+                        attempt, attempts, nodeStart).info("Node succeeded");
                 return true;
             }
             if (attempt < attempts) {
                 store.log(executionId, "WARN",
                         "  ↻ " + node.getName() + " failed (" + outcome.error() + ") — retrying", node.getId());
+                nodeOutcomeEvent("node_attempt_failed", groupFields, node, outcome, NodeStatus.FAILED,
+                        attempt, attempts, attemptStart).warn("Node attempt failed — retrying");
             }
         }
 
         boolean ignored = node.isContinueOnFailure();
-        store.markNodeFinished(executionId, node.getId(),
-                ignored ? NodeStatus.FAILED_IGNORED : NodeStatus.FAILED, outcome);
+        NodeStatus finalStatus = ignored ? NodeStatus.FAILED_IGNORED : NodeStatus.FAILED;
+        store.markNodeFinished(executionId, node.getId(), finalStatus, outcome);
+        JsonEvent failed = nodeOutcomeEvent("node_finished", groupFields, node, outcome, finalStatus,
+                attempts, attempts, nodeStart);
+        if (ignored) failed.warn("Node failed — continuing, node is marked continue-on-failure");
+        else failed.error("Node failed");
         store.log(executionId, ignored ? "WARN" : "ERROR",
                 (ignored ? "  ⚠ " : "  ✗ ") + node.getName() + ": "
                         + (outcome == null ? "failed" : outcome.error())
                         + (ignored ? " (continuing — node is marked continue-on-failure)" : ""),
                 node.getId());
         return false;
+    }
+
+    /**
+     * A node event carrying the run/stage/group it belongs to and the node's own definition —
+     * including the type-specific spec (job and parameters as defined, curl command, query) —
+     * so one log line is enough to tell what the node was meant to do.
+     */
+    private JsonEvent nodeEvent(String event, Map<JSON_LOGGER_FIELDS, Object> groupFields, FlowNode node) {
+        JsonEvent json = JsonEvent.of(MODULE_NAME.flow_engine, event).fields(groupFields)
+                .field(JSON_LOGGER_FIELDS.nodeId, node.getId())
+                .field(JSON_LOGGER_FIELDS.nodeName, node.getName())
+                .field(JSON_LOGGER_FIELDS.nodeType, node.getType())
+                .field(JSON_LOGGER_FIELDS.continueOnFailure, node.isContinueOnFailure())
+                .field(JSON_LOGGER_FIELDS.timeoutSeconds, node.getTimeoutSeconds() > 0 ? node.getTimeoutSeconds() : null);
+        if (node.getJenkins() != null) {
+            json.field(JSON_LOGGER_FIELDS.jobName, node.getJenkins().getJobName())
+                    .field(JSON_LOGGER_FIELDS.waitForCompletion, node.getJenkins().isWaitForCompletion());
+        }
+        if (node.getCurl() != null) {
+            json.field(JSON_LOGGER_FIELDS.curlCommand, node.getCurl().getCommand());
+        }
+        if (node.getDbQuery() != null) {
+            json.field(JSON_LOGGER_FIELDS.dbEngine, node.getDbQuery().getEngine())
+                    .field(JSON_LOGGER_FIELDS.dbHost, node.getDbQuery().getHost())
+                    .field(JSON_LOGGER_FIELDS.dbName, node.getDbQuery().getDatabase())
+                    .field(JSON_LOGGER_FIELDS.query, node.getDbQuery().getQuery())
+                    .field(JSON_LOGGER_FIELDS.readOnly, node.getDbQuery().isReadOnly());
+        }
+        return json;
+    }
+
+    /** {@link #nodeEvent} plus what the node actually did: resolved request, response, error, timing. */
+    private JsonEvent nodeOutcomeEvent(String event, Map<JSON_LOGGER_FIELDS, Object> groupFields, FlowNode node,
+                                       NodeOutcome outcome, NodeStatus status, int attempt, int attempts,
+                                       Instant since) {
+        return nodeEvent(event, groupFields, node)
+                .field(JSON_LOGGER_FIELDS.nodeStatus, status)
+                .field(JSON_LOGGER_FIELDS.attempt, attempt)
+                .field(JSON_LOGGER_FIELDS.maxAttempts, attempts)
+                .field(JSON_LOGGER_FIELDS.durationMs, millisSince(since))
+                // A Jenkins request is the parameter list as free text, where a JSON value spans
+                // lines and cannot be masked reliably. The same parameters are logged structured
+                // and masked on the jenkins_triggered event, under the same executionId/nodeId.
+                .field(JSON_LOGGER_FIELDS.request, outcome == null || node.getType() == NodeType.JENKINS_JOB
+                        ? null : outcome.request())
+                .field(JSON_LOGGER_FIELDS.response, outcome == null ? null : outcome.response())
+                .field(JSON_LOGGER_FIELDS.error, outcome == null ? null : outcome.error())
+                .field(JSON_LOGGER_FIELDS.externalRef, outcome == null ? null : outcome.externalRef());
+    }
+
+    private static long millisSince(Instant start) {
+        return Duration.between(start, Instant.now()).toMillis();
     }
 
     private String label(StageType stage) {

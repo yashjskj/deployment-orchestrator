@@ -3,9 +3,10 @@ package ai.msg.deploymentorchestrator.helpers;
 import ai.msg.deploymentorchestrator.model.enums.ExecutionStatus;
 import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.FlowExecutionEntity;
 import ai.msg.deploymentorchestrator.mysql.repository.orchestratorRepository.FlowExecutionRepository;
+import ai.msg.deploymentorchestrator.util.JsonEvent;
+import ai.msg.deploymentorchestrator.util.LoggerEnums.JSON_LOGGER_FIELDS;
+import ai.msg.deploymentorchestrator.util.LoggerEnums.MODULE_NAME;
 import lombok.RequiredArgsConstructor;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,8 +29,6 @@ import java.util.List;
 @Service
 public class QueuedExecutionPoller {
 
-    private static final Logger log = LogManager.getLogger(QueuedExecutionPoller.class);
-
     private final FlowExecutionRepository executionRepository;
 
     private final FlowExecutionEngine engine;
@@ -43,13 +42,19 @@ public class QueuedExecutionPoller {
                     executionRepository.findAllByStatusOrderByCreatedAtAsc(ExecutionStatus.APPROVED);
             for (FlowExecutionEntity execution : approved) {
                 if (engine.claimAndStart(execution.getId())) {
-                    log.info("Picked up approved execution {} ({})", execution.getId(), execution.getFlowName());
+                    JsonEvent.of(MODULE_NAME.queue_poller, "execution_picked_up")
+                            .field(JSON_LOGGER_FIELDS.executionId, execution.getId())
+                            .field(JSON_LOGGER_FIELDS.flowName, execution.getFlowName())
+                            .info("Picked up approved execution");
                 }
             }
         }
         catch (Exception e) {
             // Never let a poll failure kill the scheduled task; the next tick tries again.
-            log.warn("Queue poll failed: {}", e.getMessage());
+            JsonEvent.of(MODULE_NAME.queue_poller, "queue_poll_failed")
+                    .field(JSON_LOGGER_FIELDS.error, e.getMessage())
+                    .exception(e)
+                    .warn("Queue poll failed");
         }
     }
 }

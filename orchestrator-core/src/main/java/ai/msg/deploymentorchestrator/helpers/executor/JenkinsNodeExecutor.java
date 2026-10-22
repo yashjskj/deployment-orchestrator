@@ -5,6 +5,7 @@ import ai.msg.deploymentorchestrator.helpers.JenkinsBuildService;
 import ai.msg.deploymentorchestrator.model.enums.NodeType;
 import ai.msg.deploymentorchestrator.model.flow.FlowNode;
 import ai.msg.deploymentorchestrator.model.flow.JenkinsSpec;
+import ai.msg.deploymentorchestrator.util.LoggerEnums.JSON_LOGGER_FIELDS;
 import ai.msg.deploymentorchestrator.util.Placeholders;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
@@ -55,8 +56,13 @@ public class JenkinsNodeExecutor implements NodeExecutor {
                 ? Duration.ofSeconds(node.getTimeoutSeconds())
                 : Duration.ofMinutes(executionConfig.getJenkinsBuildTimeoutMinutes());
 
-        JenkinsBuildService.BuildResult result =
-                jenkinsBuildService.triggerAndWait(spec.getJobName(), resolved, spec.isWaitForCompletion(), timeout);
+        Map<JSON_LOGGER_FIELDS, Object> logFields = new LinkedHashMap<>();
+        logFields.put(JSON_LOGGER_FIELDS.executionId, context.executionId());
+        logFields.put(JSON_LOGGER_FIELDS.nodeId, node.getId());
+        logFields.put(JSON_LOGGER_FIELDS.nodeName, node.getName());
+
+        JenkinsBuildService.BuildResult result = jenkinsBuildService.triggerAndWait(
+                spec.getJobName(), resolved, spec.isWaitForCompletion(), timeout, logFields);
 
         StringBuilder response = new StringBuilder(result.message());
         if (result.buildUrl() != null) response.append("\nbuild: ").append(result.buildUrl());

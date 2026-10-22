@@ -2,6 +2,9 @@ package ai.msg.deploymentorchestrator.helpers;
 
 import ai.msg.deploymentorchestrator.config.ExecutionConfig;
 import ai.msg.deploymentorchestrator.config.JenkinsConfig;
+import ai.msg.deploymentorchestrator.util.JsonEvent;
+import ai.msg.deploymentorchestrator.util.LoggerEnums.JSON_LOGGER_FIELDS;
+import ai.msg.deploymentorchestrator.util.LoggerEnums.MODULE_NAME;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -10,9 +13,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -48,18 +55,25 @@ public class JenkinsBuildService {
     public record BuildResult(boolean success, int buildNumber, String buildUrl, String result, String message) {
     }
 
+    /** Queue location on success, otherwise why the trigger failed. */
+    private record TriggerResult(String queueUrl, String error) {
+    }
+
     /**
      * Triggers a job and, when {@code waitForCompletion}, waits for its result.
      *
      * @param parameters build parameters; empty triggers a plain parameterless build
+     * @param logFields  the execution/node this build belongs to, stamped on every log event
      */
     public BuildResult triggerAndWait(String jobName, Map<String, String> parameters, boolean waitForCompletion,
-                                      Duration timeout) {
-        String queueUrl = trigger(jobName, parameters);
-        if (queueUrl == null) {
+                                      Duration timeout, Map<JSON_LOGGER_FIELDS, Object> logFields) {
+        Instant start = Instant.now();
+        TriggerResult triggered = trigger(jobName, parameters, logFields);
+        if (triggered.queueUrl() == null) {
             return new BuildResult(false, -1, jobUrl(jobName), "NOT_TRIGGERED",
-                    "Could not trigger '" + jobName + "' — Jenkins returned no queue location");
+                    "Could not trigger '" + jobName + "': " + triggered.error());
         }
+        String queueUrl = triggered.queueUrl();
 
         if (!waitForCompletion) {
             return new BuildResult(true, -1, queueUrl, "TRIGGERED",
@@ -68,43 +82,100 @@ public class JenkinsBuildService {
 
         int buildNumber = pollQueueForBuildNumber(queueUrl, timeout);
         if (buildNumber < 0) {
+            event("jenkins_queue_timeout", jobName, logFields)
+                    .field(JSON_LOGGER_FIELDS.queueUrl, queueUrl)
+                    .field(JSON_LOGGER_FIELDS.durationMs, Duration.between(start, Instant.now()).toMillis())
+                    .error("Build never left the Jenkins queue (timed out or cancelled)");
             return new BuildResult(false, -1, queueUrl, "QUEUE_TIMEOUT",
                     "'" + jobName + "' never left the Jenkins queue within " + timeout.toMinutes() + " minutes");
         }
-        return pollBuildResult(jobName, buildNumber, timeout);
+        event("jenkins_build_started", jobName, logFields)
+                .field(JSON_LOGGER_FIELDS.queueUrl, queueUrl)
+                .field(JSON_LOGGER_FIELDS.buildNumber, buildNumber)
+                .field(JSON_LOGGER_FIELDS.buildUrl, jobUrl(jobName) + "/" + buildNumber)
+                .field(JSON_LOGGER_FIELDS.durationMs, Duration.between(start, Instant.now()).toMillis())
+                .info("Jenkins build left the queue");
+
+        BuildResult result = pollBuildResult(jobName, buildNumber, timeout);
+        JsonEvent finished = event("jenkins_build_finished", jobName, logFields)
+                .field(JSON_LOGGER_FIELDS.buildNumber, result.buildNumber())
+                .field(JSON_LOGGER_FIELDS.buildUrl, result.buildUrl())
+                .field(JSON_LOGGER_FIELDS.buildResult, result.result())
+                .field(JSON_LOGGER_FIELDS.durationMs, Duration.between(start, Instant.now()).toMillis());
+        if (result.success()) finished.info("Jenkins build finished: " + result.result());
+        else finished.error("Jenkins build finished: " + result.result());
+        return result;
     }
 
-    /** @return the queue item url, or null when the trigger failed */
-    private String trigger(String jobName, Map<String, String> parameters) {
+    private TriggerResult trigger(String jobName, Map<String, String> parameters,
+                                  Map<JSON_LOGGER_FIELDS, Object> logFields) {
         HttpHeaders headers = jenkinsHelper.authHeaders();
         addCrumbIfPresent(headers);
 
-        String base = jobUrl(jobName);
-        String url;
-        if (parameters != null && !parameters.isEmpty()) {
-            // Spring Framework 7 removed UriComponentsBuilder.fromHttpUrl; fromUriString replaces it.
-            UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(base + "/buildWithParameters");
-            parameters.forEach(builder::queryParam);
-            url = builder.encode().build().toUriString();
-        }
-        else {
-            url = base + "/build";
-        }
-
+        URI url = triggerUri(jobUrl(jobName), parameters);
         try {
             ResponseEntity<Void> response =
                     restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(headers), Void.class);
             String location = response.getHeaders().getFirst("Location");
             if (location == null) {
-                log.warn("Jenkins trigger for '{}' returned HTTP {} with no Location header",
-                        jobName, response.getStatusCode());
+                String error = "Jenkins returned HTTP " + response.getStatusCode().value() + " with no queue location";
+                event("jenkins_trigger_failed", jobName, logFields)
+                        .field(JSON_LOGGER_FIELDS.parameters, parameters)
+                        .field(JSON_LOGGER_FIELDS.httpStatus, response.getStatusCode().value())
+                        .field(JSON_LOGGER_FIELDS.error, error)
+                        .warn("Jenkins trigger returned no Location header");
+                return new TriggerResult(null, error);
             }
-            return location;
+            event("jenkins_triggered", jobName, logFields)
+                    .field(JSON_LOGGER_FIELDS.parameters, parameters)
+                    .field(JSON_LOGGER_FIELDS.queueUrl, location)
+                    .info("Jenkins job triggered");
+            return new TriggerResult(location, null);
+        }
+        catch (RestClientResponseException e) {
+            // Jenkins explains a rejected trigger (unknown parameter, missing permission) in the
+            // body; without it the log only says "400".
+            String error = "HTTP " + e.getStatusCode().value() + " " + e.getResponseBodyAsString();
+            event("jenkins_trigger_failed", jobName, logFields)
+                    .field(JSON_LOGGER_FIELDS.parameters, parameters)
+                    .field(JSON_LOGGER_FIELDS.httpStatus, e.getStatusCode().value())
+                    .field(JSON_LOGGER_FIELDS.error, error)
+                    .exception(e)
+                    .error("Failed to trigger Jenkins job");
+            return new TriggerResult(null, error);
         }
         catch (Exception e) {
-            log.error("Failed to trigger Jenkins job '{}': {}", jobName, e.getMessage());
-            return null;
+            event("jenkins_trigger_failed", jobName, logFields)
+                    .field(JSON_LOGGER_FIELDS.parameters, parameters)
+                    .field(JSON_LOGGER_FIELDS.error, e.getMessage())
+                    .exception(e)
+                    .error("Failed to trigger Jenkins job");
+            return new TriggerResult(null, e.getMessage());
         }
+    }
+
+    /**
+     * The trigger URL, as a {@link URI} so RestTemplate does not treat it as a URI template.
+     *
+     * Passing a String here was the {@code {"test":1}} bug: RestTemplate expands {@code {...}} in
+     * a String url as template variables, so any JSON parameter value failed with "Not enough
+     * variable values available to expand". Values are encoded strictly (everything outside the
+     * unreserved set) because the lenient query encoding leaves {@code +} and {@code &} alone,
+     * and Jenkins would read those as a space and a parameter separator.
+     */
+    static URI triggerUri(String jobUrl, Map<String, String> parameters) {
+        if (parameters == null || parameters.isEmpty()) return URI.create(jobUrl + "/build");
+
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(jobUrl + "/buildWithParameters");
+        parameters.forEach((name, value) -> builder.queryParam(
+                UriUtils.encode(name, StandardCharsets.UTF_8),
+                UriUtils.encode(value == null ? "" : value, StandardCharsets.UTF_8)));
+        return builder.build(true).toUri();
+    }
+
+    private JsonEvent event(String event, String jobName, Map<JSON_LOGGER_FIELDS, Object> logFields) {
+        return JsonEvent.of(MODULE_NAME.jenkins, event).fields(logFields)
+                .field(JSON_LOGGER_FIELDS.jobName, jobName);
     }
 
     @SuppressWarnings("unchecked")

@@ -31,6 +31,8 @@
         <start-class>ai.msg.deploymentorchestrator.DeploymentOrchestratorApplication</start-class>
         <config.client.version>0.0.17</config.client.version>
         <jsr305.version>3.0.2</jsr305.version>
+        <!-- JsonLogger (ai.msg.domain.logger), same version as npm-service -->
+        <msgai.domain.model.version>2.0.36</msgai.domain.model.version>
         <amazon.s3.wagon.version>1.2.1</amazon.s3.wagon.version>
 
         <!-- Spring Boot managed (explicit for visibility) -->
