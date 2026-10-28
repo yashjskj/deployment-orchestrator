@@ -87,6 +87,13 @@ public class FlowExecutionEntity {
     @Column(name = "approved_by", length = 191)
     private String approvedBy;
 
+    /**
+     * Whose Jenkins token this run's Jenkins nodes use — whoever last started it. Null on rows
+     * from before per-user tokens; {@link #jenkinsUser()} falls back for those.
+     */
+    @Column(name = "run_as", length = 191)
+    private String runAs;
+
     @Column(name = "attempt", nullable = false)
     private int attempt;
 
@@ -104,6 +111,13 @@ public class FlowExecutionEntity {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** The user a Jenkins node runs as: run_as, else the approver, else whoever triggered it. */
+    public String jenkinsUser() {
+        if (runAs != null && !runAs.isBlank()) return runAs;
+        if (approvedBy != null && !approvedBy.isBlank()) return approvedBy;
+        return triggeredBy;
+    }
 
     public ExecutionSummaryDto toSummary() {
         return ExecutionSummaryDto.builder()

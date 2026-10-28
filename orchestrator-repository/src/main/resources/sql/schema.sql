@@ -42,6 +42,26 @@ CREATE TABLE IF NOT EXISTS `app_user`
   COLLATE = utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
+-- Each user's own Jenkins API token, used with their sign-in email as the Jenkins
+-- username. Encrypted (AES-GCM, orchestrator.auth.jenkins-token-key) — never plaintext.
+-- `valid` goes to 0 when Jenkins answers 401 for it, which is the UI's cue to ask again.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `user_jenkins_token`
+(
+    `email`            VARCHAR(191)  NOT NULL,
+    `token_ciphertext` VARCHAR(1024) NOT NULL,
+    `valid`            TINYINT(1)    NOT NULL DEFAULT 1,
+    `last_error`       VARCHAR(512)           DEFAULT NULL,
+    `verified_at`      DATETIME(3)            DEFAULT NULL,
+    `created_at`       DATETIME(3)   NOT NULL,
+    `updated_at`       DATETIME(3)   NOT NULL,
+
+    PRIMARY KEY (`email`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------------
 -- Release flows. `definition` is the whole designer document (stages -> groups ->
 -- nodes) as JSON; the columns beside it are the things the list view sorts and
 -- filters on.
@@ -126,6 +146,11 @@ CREATE TABLE IF NOT EXISTS `flow_execution`
 
     `triggered_by`        VARCHAR(191)          DEFAULT NULL,
     `approved_by`         VARCHAR(191)          DEFAULT NULL,
+
+    -- whose Jenkins token the run's Jenkins nodes use: whoever last started it (approve,
+    -- resume, retry). Added after release — existing databases get it from
+    -- sql/migrations/2026-10-28-per-user-jenkins-tokens.sql
+    `run_as`              VARCHAR(191)          DEFAULT NULL,
 
     -- incremented by every retry; node_execution rows carry the attempt they ran in
     `attempt`             INT          NOT NULL DEFAULT 1,

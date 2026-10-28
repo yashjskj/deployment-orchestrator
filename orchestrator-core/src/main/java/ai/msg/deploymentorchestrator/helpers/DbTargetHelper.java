@@ -28,4 +28,11 @@ public interface DbTargetHelper {
 
     /** True when a shared credential is configured at all — surfaced so the UI can warn early. */
     boolean hasCredentials();
+
+    /**
+     * Databases visible to the shared credential on one configured host, for the designer's
+     * database select. System schemas are left out. Throws BadRequestException for a host that is
+     * not configured for the engine, or when the host cannot be reached.
+     */
+    List<String> databases(DbEngine engine, String host);
 }

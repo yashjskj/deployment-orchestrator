@@ -2,8 +2,8 @@ import { Btn, Pill } from "./Shared.jsx";
 import Logo from "./Logo.jsx";
 import { ROLES } from "../model.js";
 
-/** App shell: brand, primary navigation, and who is signed in. */
-export default function Layout({ user, view, onNavigate, onSignOut, children }) {
+/** App shell: brand, primary navigation, who is signed in, and the state of their Jenkins token. */
+export default function Layout({ user, view, onNavigate, onSignOut, jenkinsStatus, onOpenJenkinsToken, children }) {
   const tabs = [
     { id: "flows", label: "Release flows" },
     { id: "executions", label: "Releases" },
@@ -68,6 +68,7 @@ export default function Layout({ user, view, onNavigate, onSignOut, children }) 
             <div style={{ fontSize: 9.5, color: "var(--text-faint)" }}>{user.email}</div>
           </div>
           <Pill color={roleColor}>{roleLabel}</Pill>
+          {jenkinsStatus && <JenkinsTokenButton status={jenkinsStatus} onClick={onOpenJenkinsToken} />}
           <Btn kind="ghost" small onClick={onSignOut}>
             Sign out
           </Btn>
@@ -78,5 +79,28 @@ export default function Layout({ user, view, onNavigate, onSignOut, children }) 
         {children}
       </main>
     </div>
+  );
+}
+
+/** Always visible, so a missing or rejected token is noticed before a release needs it. */
+function JenkinsTokenButton({ status, onClick }) {
+  const ok = status.configured && status.valid;
+  const label = !status.configured ? "Add Jenkins token" : status.valid ? "Jenkins token" : "Update Jenkins token";
+  return (
+    <Btn
+      kind={ok ? "ghost" : "warning"}
+      small
+      onClick={onClick}
+      title={
+        ok
+          ? `Jenkins calls run as ${status.username}`
+          : !status.configured
+            ? "Jenkins jobs cannot run as you until you add your API token"
+            : "Jenkins rejected your saved token — paste a new one"
+      }
+    >
+      {ok ? "✓ " : "⚠ "}
+      {label}
+    </Btn>
   );
 }

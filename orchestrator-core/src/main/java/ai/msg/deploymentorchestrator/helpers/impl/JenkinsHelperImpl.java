@@ -1,25 +1,22 @@
 package ai.msg.deploymentorchestrator.helpers.impl;
 
 import ai.msg.deploymentorchestrator.config.JenkinsConfig;
+import ai.msg.deploymentorchestrator.helpers.JenkinsCredentials;
 import ai.msg.deploymentorchestrator.helpers.JenkinsHelper;
 import ai.msg.deploymentorchestrator.helpers.JobParamCatalogue;
 import ai.msg.deploymentorchestrator.model.dto.DynamicChoicesDto;
 import ai.msg.deploymentorchestrator.model.dto.JenkinsJobDto;
 import ai.msg.deploymentorchestrator.model.dto.JobParameterDto;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -40,42 +37,47 @@ public class JenkinsHelperImpl implements JenkinsHelper {
 
     private volatile List<JenkinsJobDto> cachedJobs = List.of();
 
-    @PostConstruct
-    void init() {
-        // Never let an unreachable Jenkins stop the app from booting: the designer degrades to an
-        // empty job list, and Refresh picks it up once Jenkins is back.
-        cachedJobs = fetchJobsFromJenkins();
-    }
+    // No fetch at startup: there is no service credential any more, so the catalogue is first read
+    // with the credentials of whoever opens the designer.
 
-    public List<JenkinsJobDto> jobs() {
+    public List<JenkinsJobDto> jobs(JenkinsCredentials credentials) {
+        if (cachedJobs.isEmpty()) cachedJobs = fetchJobsFromJenkins(credentials);
         return cachedJobs;
     }
 
-    public List<JenkinsJobDto> refreshJobs() {
-        cachedJobs = fetchJobsFromJenkins();
+    public List<JenkinsJobDto> refreshJobs(JenkinsCredentials credentials) {
+        cachedJobs = fetchJobsFromJenkins(credentials);
         return cachedJobs;
-    }
-
-    private HttpEntity<Void> authEntity() {
-        return new HttpEntity<>(authHeaders());
-    }
-
-    public HttpHeaders authHeaders() {
-        HttpHeaders headers = new HttpHeaders();
-        if (jenkinsConfig.hasAuth()) {
-            String creds = jenkinsConfig.getJenkinsUser() + ":" + jenkinsConfig.getJenkinsToken();
-            headers.set("Authorization",
-                    "Basic " + Base64.getEncoder().encodeToString(creds.getBytes(StandardCharsets.UTF_8)));
-        }
-        return headers;
     }
 
     @SuppressWarnings("unchecked")
-    private List<JenkinsJobDto> fetchJobsFromJenkins() {
+    public String verify(JenkinsCredentials credentials) {
+        String url = jenkinsConfig.baseUrl() + "/me/api/json?tree=id";
+        try {
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    url, HttpMethod.GET, new HttpEntity<>(credentials.authHeaders()), Map.class);
+            Map<String, Object> body = response.getBody();
+            // Jenkins answers /me for an anonymous caller too, as "anonymous", when anonymous read is
+            // allowed — so a 200 alone does not prove the token was accepted.
+            String id = body == null ? null : String.valueOf(body.get("id"));
+            if (id == null || "anonymous".equalsIgnoreCase(id)) throw credentials.rejected();
+            if (!id.equalsIgnoreCase(credentials.username())) {
+                log.info("Jenkins token for {} belongs to Jenkins user '{}'", credentials.username(), id);
+            }
+            return id;
+        }
+        catch (Exception e) {
+            if (JenkinsCredentials.isRejection(e)) throw credentials.rejected();
+            throw e;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<JenkinsJobDto> fetchJobsFromJenkins(JenkinsCredentials credentials) {
         String url = jenkinsConfig.baseUrl() + "/api/json?tree=jobs[name,url,color]";
         try {
             ResponseEntity<Map> response =
-                    restTemplate.exchange(url, HttpMethod.GET, authEntity(), Map.class);
+                    restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(credentials.authHeaders()), Map.class);
             Map<String, Object> body = response.getBody();
             List<Map<String, Object>> jobs = body == null
                     ? List.of()
@@ -96,6 +98,7 @@ public class JenkinsHelperImpl implements JenkinsHelper {
             return matched;
         }
         catch (Exception e) {
+            if (JenkinsCredentials.isRejection(e)) throw credentials.rejected();
             log.warn("Jenkins job list fetch from {} failed: {}", url, e.getMessage());
             return cachedJobs;
         }
@@ -111,8 +114,8 @@ public class JenkinsHelperImpl implements JenkinsHelper {
         }
     }
 
-    public List<JobParameterDto> jobParameters(String jobName) {
-        List<JobParameterDto> live = liveJobParameters(jobName);
+    public List<JobParameterDto> jobParameters(String jobName, JenkinsCredentials credentials) {
+        List<JobParameterDto> live = liveJobParameters(jobName, credentials);
         if (!jobParamCatalogue.covers(jobName)) return live;
         // Live Jenkins stays authoritative for which parameters exist; the catalogue only adds the
         // Active Choices choices REST cannot provide — or stands in entirely when Jenkins is down.
@@ -124,12 +127,12 @@ public class JenkinsHelperImpl implements JenkinsHelper {
     }
 
     @SuppressWarnings("unchecked")
-    private List<JobParameterDto> liveJobParameters(String jobName) {
+    private List<JobParameterDto> liveJobParameters(String jobName, JenkinsCredentials credentials) {
         String url = jenkinsConfig.baseUrl() + "/job/" + JenkinsHelper.encodeJobPath(jobName)
                 + "/api/json?tree=property[parameterDefinitions[name,type,choices,defaultParameterValue[value],description]]";
         try {
             ResponseEntity<Map> response =
-                    restTemplate.exchange(url, HttpMethod.GET, authEntity(), Map.class);
+                    restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(credentials.authHeaders()), Map.class);
             Map<String, Object> body = response.getBody();
             List<Map<String, Object>> properties = body == null
                     ? List.of()
@@ -161,6 +164,7 @@ public class JenkinsHelperImpl implements JenkinsHelper {
             return List.of();
         }
         catch (Exception e) {
+            if (JenkinsCredentials.isRejection(e)) throw credentials.rejected();
             log.warn("Jenkins parameter fetch for job '{}' failed: {}", jobName, e.getMessage());
             return List.of();
         }

@@ -6,6 +6,7 @@ import ai.msg.deploymentorchestrator.helpers.AuditService;
 import ai.msg.deploymentorchestrator.helpers.FlowHelper;
 import ai.msg.deploymentorchestrator.helpers.FlowValidator;
 import ai.msg.deploymentorchestrator.model.AuthUser;
+import ai.msg.deploymentorchestrator.model.dto.CloneFlowRequest;
 import ai.msg.deploymentorchestrator.model.dto.FlowDto;
 import ai.msg.deploymentorchestrator.model.dto.FlowSummaryDto;
 import ai.msg.deploymentorchestrator.model.dto.FlowVersionDto;
@@ -16,6 +17,7 @@ import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.Release
 import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.ReleaseFlowVersionEntity;
 import ai.msg.deploymentorchestrator.mysql.repository.orchestratorRepository.ReleaseFlowRepository;
 import ai.msg.deploymentorchestrator.mysql.repository.orchestratorRepository.ReleaseFlowVersionRepository;
+import ai.msg.deploymentorchestrator.utils.ObjectMapperConfig;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -126,6 +128,31 @@ public class FlowHelperImpl implements FlowHelper {
         flowRepository.delete(entity);
         auditService.record(actor, "FLOW_DELETE", "release_flow", String.valueOf(id), "name=" + entity.getName());
         log.info("Release flow '{}' deleted by {}", entity.getName(), actorEmail(actor));
+    }
+
+    @Transactional(transactionManager = "orchestratorTransactionManager")
+    public FlowDto cloneFlow(Long id, CloneFlowRequest request, AuthUser actor) {
+        ReleaseFlowEntity source = entity(id);
+
+        // A deep copy, not the source's instance: validateAndNormalize may adjust the definition
+        // in place, and the source entity is managed, so touching its object could rewrite it.
+        FlowDefinition definition = ObjectMapperConfig.internalMapper()
+                .convertValue(source.getDefinition(), FlowDefinition.class);
+
+        SaveFlowRequest copy = new SaveFlowRequest();
+        copy.setName(request.getName());
+        copy.setDescription(request.getDescription());
+        copy.setEnvironment(request.getEnvironment());
+        // Always a draft: a clone is a starting point, and must not be triggerable before
+        // someone has looked at what was renamed.
+        copy.setStatus(FlowStatus.DRAFT);
+        copy.setDefinition(definition);
+
+        FlowDto created = create(copy, actor);
+        auditService.record(actor, "FLOW_CLONE", "release_flow", String.valueOf(created.getId()),
+                "from=" + id + " version=" + source.getVersion());
+        log.info("Release flow '{}' cloned from '{}' by {}", created.getName(), source.getName(), actorEmail(actor));
+        return created;
     }
 
     @Transactional(transactionManager = "orchestratorTransactionManager", readOnly = true)

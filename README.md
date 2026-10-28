@@ -10,8 +10,8 @@ state of every run so a release can be tracked, retried from its failed node, an
   backend over `/api/*`.
 - **State** — devops **Aurora** (MySQL-compatible), database `deployment_orchestrator`.
 
-Jenkins credentials, the shared database credential and the JWT signing key stay server-side. The
-frontend never sees any of them.
+The shared database credential, users' Jenkins tokens and the JWT signing key stay server-side.
+The frontend never sees any of them — a user's own Jenkins token included, once saved.
 
 ---
 
@@ -173,6 +173,9 @@ Everything is under `/api`. All of it requires a bearer token except the two sig
 | POST | `/api/executions/{id}/nodes/{nodeId}/skip` | RM | Continue past a failed node |
 | POST | `/api/executions/{id}/nodes/{nodeId}/reset` | RM | Queue a skipped/failed node again |
 | POST | `/api/executions/{id}/rollback` | RM | Prepare a rollback run |
+| GET | `/api/jenkins/token` | any | The caller's Jenkins token status (never the token) |
+| PUT | `/api/jenkins/token` | any | Set/replace the caller's token (`{token}`); verified against Jenkins first |
+| DELETE | `/api/jenkins/token` | any | Remove the caller's token |
 | GET | `/api/jenkins/jobs` | any | Cached job catalogue |
 | POST | `/api/jenkins/jobs/refresh` | SRE+ | Re-read the catalogue |
 | GET | `/api/jenkins/job-parameters?job=` | any | Live build-parameter definitions, Active Choices included |
@@ -230,13 +233,13 @@ spring.jpa.orchestrator.datasource.password=...
 # google sso
 orchestrator.auth.google.client-id=<oauth web client id>
 orchestrator.auth.jwt.secret=<32+ byte random string>
+orchestrator.auth.jenkins-token-key=<random string>   # encrypts users' Jenkins tokens; defaults to the JWT secret
 orchestrator.auth.allowed-domains=netomi.com
 orchestrator.auth.bootstrap-release-managers=you@netomi.com   # first login only, see below
 
 # jenkins
 orchestrator.jenkins.url=https://jenkins.internal.netomi.com
-orchestrator.jenkins.user=...
-orchestrator.jenkins.token=...
+# no jenkins user/token — each user saves their own API token in the UI (see "Jenkins tokens")
 orchestrator.jenkins.job-filter-regex=.*      # narrow to declutter the job picker
 
 # github, read-only Contents access — lists choices for Active Choices parameters such as
@@ -300,6 +303,27 @@ a row needs a signed-in release manager. `orchestrator.auth.bootstrap-release-ma
 deadlock — the listed emails are seeded as `RELEASE_MANAGER` **only when `app_user` is empty**, so
 it can never silently re-grant access somebody revoked.
 
+### Jenkins tokens
+
+There is no shared Jenkins credential. Every Jenkins call is made as a person, with **their own API
+token** and **their sign-in email as the Jenkins username**:
+
+- Designer calls (job list, parameters) use the signed-in user's token.
+- A run's Jenkins nodes use the token of whoever **last started it** — the approver, then whoever
+  resumes or retries it (`flow_execution.run_as`). Builds show up in Jenkins under that person.
+
+Each user adds theirs under **Jenkins token** in the header (Jenkins → their user → Configure →
+API Token). It is checked against `/me/api/json` before it is stored, and stored AES-GCM-encrypted
+with `orchestrator.auth.jenkins-token-key` (falls back to the JWT secret).
+
+When Jenkins answers **401** for a saved token it is marked invalid, and the API replies 403 with
+`code: JENKINS_TOKEN_INVALID` (or `JENKINS_TOKEN_MISSING`); the UI opens the token dialog on either.
+Approve / resume / retry check for a usable token *before* starting, so a missing token is fixed and
+the button pressed again instead of failing a node mid-release. A node whose token is rejected
+mid-run fails with that message and no build triggered; update the token and retry.
+
+Existing databases need `sql/migrations/2026-10-28-per-user-jenkins-tokens.sql` applied once.
+
 ---
 
 ## 6. Security notes
@@ -338,7 +362,7 @@ it can never silently re-grant access somebody revoked.
 dependencies — `msgai-config-client` among them — resolve without extra setup.
 
 ```bash
-./mvnw -s maven/settings/settings.xml test     # 77 tests
+./mvnw -s maven/settings/settings.xml test     # 92 tests
 ```
 
 Tests cover the logic that is easy to get subtly wrong and cheap to pin down: the curl tokenizer's
@@ -351,7 +375,7 @@ Active Choices rules and catalogue (against the real bundled file), and the mode
 ## 8. Run it: docker compose
 
 ```bash
-cp .env.example .env                          # fill in GOOGLE_CLIENT_ID, JWT_SECRET, JENKINS_*, GITHUB_TOKEN
+cp .env.example .env                          # fill in GOOGLE_CLIENT_ID, JWT_SECRET, GITHUB_TOKEN
 ./mvnw -s maven/settings/settings.xml clean package -DskipTests
 docker compose up --build
 ```

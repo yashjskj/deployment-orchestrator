@@ -11,6 +11,7 @@ import ai.msg.deploymentorchestrator.model.dto.UserDto;
 import ai.msg.deploymentorchestrator.model.enums.UserRole;
 import ai.msg.deploymentorchestrator.mysql.entities.orchestratorEntities.AppUserEntity;
 import ai.msg.deploymentorchestrator.mysql.repository.orchestratorRepository.AppUserRepository;
+import ai.msg.deploymentorchestrator.mysql.repository.orchestratorRepository.UserJenkinsTokenRepository;
 import ai.msg.deploymentorchestrator.util.EmailDomains;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,8 @@ public class UserHelperImpl implements UserHelper {
     private static final Logger log = LogManager.getLogger(UserHelperImpl.class);
 
     private final AppUserRepository appUserRepository;
+
+    private final UserJenkinsTokenRepository jenkinsTokenRepository;
 
     private final AuthConfig authConfig;
 
@@ -138,6 +141,9 @@ public class UserHelperImpl implements UserHelper {
         }
 
         appUserRepository.delete(entity);
+        // Their Jenkins token is a credential for a person who no longer has access; keeping it
+        // would let a run still recorded as theirs keep using it.
+        if (jenkinsTokenRepository.existsById(entity.getEmail())) jenkinsTokenRepository.deleteById(entity.getEmail());
         auditService.record(actor, "USER_DELETE", "app_user", entity.getEmail(), null);
     }
 

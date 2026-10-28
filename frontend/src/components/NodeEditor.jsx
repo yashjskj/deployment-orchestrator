@@ -496,6 +496,8 @@ function DbQueryFields({ node, setDb, readOnly, dbEngines }) {
   const engines = dbEngines?.engines || [];
   const selected = engines.find((engine) => engine.engine === node.dbQuery?.engine);
   const hosts = selected?.hosts || [];
+  const engine = node.dbQuery?.engine;
+  const host = node.dbQuery?.host;
 
   return (
     <>
@@ -520,14 +522,13 @@ function DbQueryFields({ node, setDb, readOnly, dbEngines }) {
             placeholder="Select a host"
           />
         </Field>
-        <Field label="Database" hint="Optional for MySQL/Aurora; PostgreSQL defaults to postgres.">
-          <Input
-            value={node.dbQuery?.database}
-            disabled={readOnly}
-            onChange={(value) => setDb({ database: value })}
-            mono
-          />
-        </Field>
+        <DatabaseField
+          engine={engine}
+          host={host}
+          value={node.dbQuery?.database}
+          readOnly={readOnly}
+          onChange={(value) => setDb({ database: value })}
+        />
       </div>
 
       <Field label="Query" hint="One statement. ${placeholders} resolve from the run's metadata.">
@@ -554,5 +555,126 @@ function DbQueryFields({ node, setDb, readOnly, dbEngines }) {
         </div>
       )}
     </>
+  );
+}
+
+// One lookup per engine+host for the page's lifetime: every query node on the same host would
+// otherwise open its own connection just to fill a dropdown. Failures are not cached, so
+// "Retry" (or picking the host again) actually retries.
+const databaseLookups = new Map();
+
+function lookupDatabases(engine, host, refresh) {
+  const key = `${engine}|${host}`;
+  if (refresh) databaseLookups.delete(key);
+  if (!databaseLookups.has(key)) {
+    databaseLookups.set(
+      key,
+      api.dbDatabases(engine, host).catch((error) => {
+        databaseLookups.delete(key);
+        throw error;
+      }),
+    );
+  }
+  return databaseLookups.get(key);
+}
+
+/**
+ * Database select, filled from the chosen host. A value the host does not list (a database
+ * dropped since, or a ${placeholder}) is kept and flagged rather than cleared, and when the host
+ * cannot be listed the field falls back to free text so a flow can still be edited. Read-only
+ * views just show the value — no connection is opened to render it.
+ */
+function DatabaseField({ engine, host, value, readOnly, onChange }) {
+  const [databases, setDatabases] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    setDatabases(null);
+    setError("");
+    if (readOnly || !engine || !host) return undefined;
+    let cancelled = false;
+    setLoading(true);
+    lookupDatabases(engine, host, attempt > 0)
+      .then((names) => !cancelled && setDatabases(names || []))
+      .catch((e) => !cancelled && setError(e.message))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [engine, host, attempt, readOnly]);
+
+  const defaultHint = "Optional for MySQL/Aurora; PostgreSQL defaults to postgres.";
+  const retry = (
+    <span
+      onClick={(event) => {
+        event.preventDefault();
+        setAttempt((n) => n + 1);
+      }}
+      style={{ color: "var(--accent)", cursor: "pointer", marginLeft: 6 }}
+    >
+      {error ? "Retry" : "Refresh"}
+    </span>
+  );
+
+  if (readOnly) {
+    return (
+      <Field label="Database">
+        <Input value={value} disabled mono />
+      </Field>
+    );
+  }
+
+  if (error || !host) {
+    return (
+      <Field
+        label="Database"
+        hint={
+          error ? (
+            <span style={{ color: "var(--warning)" }}>
+              Could not list databases — type one instead. {error}
+              {retry}
+            </span>
+          ) : (
+            "Pick a host to list its databases."
+          )
+        }
+      >
+        <Input value={value} disabled={!host} onChange={onChange} mono />
+      </Field>
+    );
+  }
+
+  const options = databases || [];
+  const unlisted = value && databases && !options.includes(value);
+
+  return (
+    <Field
+      label="Database"
+      hint={
+        loading ? (
+          "Loading databases…"
+        ) : unlisted ? (
+          <span style={{ color: "var(--warning)" }}>
+            "{value}" is not on this host{value.includes("${") ? " (a placeholder — resolved at run time)" : ""}.
+            {retry}
+          </span>
+        ) : (
+          <span>
+            {defaultHint}
+            {retry}
+          </span>
+        )
+      }
+    >
+      <Select
+        value={value}
+        disabled={loading}
+        onChange={onChange}
+        options={unlisted ? [value, ...options] : options}
+        placeholder={loading ? "Loading…" : "(none)"}
+      />
+    </Field>
   );
 }

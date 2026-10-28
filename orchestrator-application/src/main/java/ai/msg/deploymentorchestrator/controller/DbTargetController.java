@@ -2,11 +2,13 @@ package ai.msg.deploymentorchestrator.controller;
 
 import ai.msg.deploymentorchestrator.helpers.DbTargetHelper;
 import ai.msg.deploymentorchestrator.model.dto.DbEngineDto;
+import ai.msg.deploymentorchestrator.model.enums.DbEngine;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -35,5 +37,14 @@ public class DbTargetController {
                 // Surfaced so the designer can warn that query nodes will fail for a missing
                 // credential, instead of leaving that to be discovered mid-release.
                 "credentialsConfigured", dbTargetHelper.hasCredentials());
+    }
+
+    /**
+     * Databases on one configured host, so the designer can offer a database select once a host
+     * is picked. Only hosts from {@link #engines()} are accepted.
+     */
+    @GetMapping("/databases")
+    public List<String> databases(@RequestParam DbEngine engine, @RequestParam String host) {
+        return dbTargetHelper.databases(engine, host);
     }
 }

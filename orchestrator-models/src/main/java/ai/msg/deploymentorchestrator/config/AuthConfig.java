@@ -49,6 +49,19 @@ public class AuthConfig implements Serializable {
     @Value("${orchestrator.auth.bootstrap-release-managers:}")
     private List<String> bootstrapReleaseManagers;
 
+    /**
+     * Encrypts the per-user Jenkins tokens at rest. Blank falls back to the JWT secret, which works
+     * but ties the two together: rotating the JWT secret then makes every saved Jenkins token
+     * unreadable, and each user is asked for theirs again. Set it separately in real environments.
+     */
+    @Value("${orchestrator.auth.jenkins-token-key:}")
+    private String jenkinsTokenKey;
+
+    /** The key material for Jenkins tokens — the dedicated key, or the JWT secret without one. */
+    public String jenkinsTokenKeyOrJwtSecret() {
+        return jenkinsTokenKey != null && !jenkinsTokenKey.isBlank() ? jenkinsTokenKey : jwtSecret;
+    }
+
     public boolean hasUsableSecret() {
         return jwtSecret != null && jwtSecret.getBytes(StandardCharsets.UTF_8).length >= 32;
     }

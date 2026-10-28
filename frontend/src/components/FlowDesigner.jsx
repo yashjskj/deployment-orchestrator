@@ -44,7 +44,7 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
     let cancelled = false;
     setLoading(true);
 
-    const loads = [api.jenkinsJobs().catch(() => []), api.dbEngines().catch(() => null)];
+    const loads = [api.jenkinsJobs({ quiet: true }).catch(() => []), api.dbEngines().catch(() => null)];
     if (!isNew) loads.push(api.flow(flowId));
 
     Promise.all(loads)

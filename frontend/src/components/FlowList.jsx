@@ -11,6 +11,7 @@ export default function FlowList({ user, onNavigate }) {
   const [flows, setFlows] = useState(null);
   const [error, setError] = useState("");
   const [triggering, setTriggering] = useState(null);
+  const [cloning, setCloning] = useState(null);
 
   const load = () =>
     api
@@ -128,6 +129,11 @@ export default function FlowList({ user, onNavigate }) {
                   </Btn>
                 )}
                 {canEdit && (
+                  <Btn small onClick={() => setCloning(flow)} title="Copy this flow under a new name">
+                    Clone
+                  </Btn>
+                )}
+                {canEdit && (
                   <Btn kind="danger" small onClick={() => remove(flow)}>
                     Delete
                   </Btn>
@@ -148,7 +154,89 @@ export default function FlowList({ user, onNavigate }) {
           }}
         />
       )}
+
+      {cloning && (
+        <CloneDialog
+          flow={cloning}
+          existingNames={(flows || []).map((flow) => flow.name.toLowerCase())}
+          onClose={() => setCloning(null)}
+          onCloned={(created) => {
+            setCloning(null);
+            onNavigate({ view: "designer", flowId: created.id });
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * Clone dialog.
+ *
+ * Only the identity is asked for here — name, description, environment. The definition is copied
+ * as-is by the server and the clone opens in the designer as a DRAFT, which is where node-level
+ * renaming (hosts, jobs, metadata) belongs.
+ */
+function CloneDialog({ flow, existingNames, onClose, onCloned }) {
+  const [name, setName] = useState(`${flow.name} (copy)`);
+  const [description, setDescription] = useState(flow.description || "");
+  const [environment, setEnvironment] = useState(flow.environment || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const trimmed = name.trim();
+  const taken = existingNames.includes(trimmed.toLowerCase());
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      onCloned(await api.cloneFlow(flow.id, { name: trimmed, description, environment }));
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal onClose={onClose}>
+      <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+        Clone {flow.name}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
+        Copies version {flow.version} ({flow.nodeCount} node{flow.nodeCount === 1 ? "" : "s"}) into a new DRAFT
+        flow and opens it in the designer.
+      </div>
+
+      {error && (
+        <div style={{ marginBottom: 14 }}>
+          <Banner kind="error" onDismiss={() => setError("")}>
+            {error}
+          </Banner>
+        </div>
+      )}
+
+      <div style={{ display: "grid", gap: 12 }}>
+        <Field label="Name" hint={taken ? "A release flow with this name already exists." : undefined}>
+          <Input value={name} onChange={setName} />
+        </Field>
+        <Field label="Environment">
+          <Input value={environment} onChange={setEnvironment} placeholder="e.g. prod" />
+        </Field>
+        <Field label="Description">
+          <Textarea rows={2} value={description} onChange={setDescription} />
+        </Field>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 22 }}>
+        <Btn kind="ghost" onClick={onClose}>
+          Cancel
+        </Btn>
+        <Btn kind="primary" onClick={submit} disabled={busy || !trimmed || taken}>
+          {busy ? "Cloning…" : "Clone & edit"}
+        </Btn>
+      </div>
+    </Modal>
   );
 }
 

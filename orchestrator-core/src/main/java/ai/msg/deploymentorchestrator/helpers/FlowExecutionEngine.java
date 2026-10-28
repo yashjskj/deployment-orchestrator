@@ -151,7 +151,7 @@ public class FlowExecutionEngine {
         Map<String, String> metadata = entity.getMetadata() == null
                 ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(entity.getMetadata());
-        NodeExecutionContext context = new NodeExecutionContext(executionId, metadata);
+        NodeExecutionContext context = new NodeExecutionContext(executionId, metadata, entity.jenkinsUser());
 
         Map<JSON_LOGGER_FIELDS, Object> runFields = new LinkedHashMap<>();
         runFields.put(JSON_LOGGER_FIELDS.executionId, executionId);

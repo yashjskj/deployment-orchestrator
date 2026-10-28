@@ -36,6 +36,9 @@ import java.util.Map;
  *   <li>poll the queue item until it reports executable.number — the real build number</li>
  *   <li>poll that build until building=false, then read result</li>
  * </ol>
+ *
+ * Every request carries the credentials of the user the run is running as, so the build shows up
+ * in Jenkins as started by that person.
  */
 @RequiredArgsConstructor
 @Service
@@ -49,8 +52,6 @@ public class JenkinsBuildService {
 
     private final RestTemplate restTemplate;
 
-    private final JenkinsHelper jenkinsHelper;
-
     /** Outcome of a triggered build. {@code buildNumber} is -1 when it never got one. */
     public record BuildResult(boolean success, int buildNumber, String buildUrl, String result, String message) {
     }
@@ -62,13 +63,17 @@ public class JenkinsBuildService {
     /**
      * Triggers a job and, when {@code waitForCompletion}, waits for its result.
      *
-     * @param parameters build parameters; empty triggers a plain parameterless build
-     * @param logFields  the execution/node this build belongs to, stamped on every log event
+     * @param parameters  build parameters; empty triggers a plain parameterless build
+     * @param credentials who the build is triggered as
+     * @param logFields   the execution/node this build belongs to, stamped on every log event
+     * @throws ai.msg.deploymentorchestrator.exception.JenkinsTokenException when Jenkins rejects
+     *         the credentials at trigger time
      */
     public BuildResult triggerAndWait(String jobName, Map<String, String> parameters, boolean waitForCompletion,
-                                      Duration timeout, Map<JSON_LOGGER_FIELDS, Object> logFields) {
+                                      Duration timeout, JenkinsCredentials credentials,
+                                      Map<JSON_LOGGER_FIELDS, Object> logFields) {
         Instant start = Instant.now();
-        TriggerResult triggered = trigger(jobName, parameters, logFields);
+        TriggerResult triggered = trigger(jobName, parameters, credentials, logFields);
         if (triggered.queueUrl() == null) {
             return new BuildResult(false, -1, jobUrl(jobName), "NOT_TRIGGERED",
                     "Could not trigger '" + jobName + "': " + triggered.error());
@@ -80,7 +85,7 @@ public class JenkinsBuildService {
                     "Triggered '" + jobName + "' without waiting (queued at " + queueUrl + ")");
         }
 
-        int buildNumber = pollQueueForBuildNumber(queueUrl, timeout);
+        int buildNumber = pollQueueForBuildNumber(queueUrl, timeout, credentials);
         if (buildNumber < 0) {
             event("jenkins_queue_timeout", jobName, logFields)
                     .field(JSON_LOGGER_FIELDS.queueUrl, queueUrl)
@@ -96,7 +101,7 @@ public class JenkinsBuildService {
                 .field(JSON_LOGGER_FIELDS.durationMs, Duration.between(start, Instant.now()).toMillis())
                 .info("Jenkins build left the queue");
 
-        BuildResult result = pollBuildResult(jobName, buildNumber, timeout);
+        BuildResult result = pollBuildResult(jobName, buildNumber, timeout, credentials);
         JsonEvent finished = event("jenkins_build_finished", jobName, logFields)
                 .field(JSON_LOGGER_FIELDS.buildNumber, result.buildNumber())
                 .field(JSON_LOGGER_FIELDS.buildUrl, result.buildUrl())
@@ -107,10 +112,10 @@ public class JenkinsBuildService {
         return result;
     }
 
-    private TriggerResult trigger(String jobName, Map<String, String> parameters,
+    private TriggerResult trigger(String jobName, Map<String, String> parameters, JenkinsCredentials credentials,
                                   Map<JSON_LOGGER_FIELDS, Object> logFields) {
-        HttpHeaders headers = jenkinsHelper.authHeaders();
-        addCrumbIfPresent(headers);
+        HttpHeaders headers = credentials.authHeaders();
+        addCrumbIfPresent(headers, credentials);
 
         URI url = triggerUri(jobUrl(jobName), parameters);
         try {
@@ -133,6 +138,13 @@ public class JenkinsBuildService {
             return new TriggerResult(location, null);
         }
         catch (RestClientResponseException e) {
+            if (JenkinsCredentials.isRejection(e)) {
+                event("jenkins_trigger_failed", jobName, logFields)
+                        .field(JSON_LOGGER_FIELDS.httpStatus, 401)
+                        .field(JSON_LOGGER_FIELDS.error, "Jenkins rejected the token for " + credentials.username())
+                        .warn("Jenkins rejected the user's API token");
+                throw credentials.rejected();
+            }
             // Jenkins explains a rejected trigger (unknown parameter, missing permission) in the
             // body; without it the log only says "400".
             String error = "HTTP " + e.getStatusCode().value() + " " + e.getResponseBodyAsString();
@@ -179,11 +191,11 @@ public class JenkinsBuildService {
     }
 
     @SuppressWarnings("unchecked")
-    private void addCrumbIfPresent(HttpHeaders headers) {
+    private void addCrumbIfPresent(HttpHeaders headers, JenkinsCredentials credentials) {
         try {
             String url = jenkinsConfig.baseUrl() + "/crumbIssuer/api/json";
             ResponseEntity<Map> response = restTemplate.exchange(
-                    url, HttpMethod.GET, new HttpEntity<>(jenkinsHelper.authHeaders()), Map.class);
+                    url, HttpMethod.GET, new HttpEntity<>(credentials.authHeaders()), Map.class);
             Map<String, Object> body = response.getBody();
             if (body != null && body.get("crumb") != null && body.get("crumbRequestField") != null) {
                 headers.set(String.valueOf(body.get("crumbRequestField")), String.valueOf(body.get("crumb")));
@@ -196,14 +208,14 @@ public class JenkinsBuildService {
     }
 
     @SuppressWarnings("unchecked")
-    private int pollQueueForBuildNumber(String queueUrl, Duration timeout) {
+    private int pollQueueForBuildNumber(String queueUrl, Duration timeout, JenkinsCredentials credentials) {
         Instant deadline = Instant.now().plus(timeout);
         String url = queueUrl.endsWith("/") ? queueUrl + "api/json" : queueUrl + "/api/json";
 
         while (Instant.now().isBefore(deadline)) {
             try {
                 ResponseEntity<Map> response = restTemplate.exchange(
-                        url, HttpMethod.GET, new HttpEntity<>(jenkinsHelper.authHeaders()), Map.class);
+                        url, HttpMethod.GET, new HttpEntity<>(credentials.authHeaders()), Map.class);
                 Map<String, Object> body = response.getBody();
                 if (body != null) {
                     if (Boolean.TRUE.equals(body.get("cancelled"))) return -1;
@@ -222,7 +234,8 @@ public class JenkinsBuildService {
     }
 
     @SuppressWarnings("unchecked")
-    private BuildResult pollBuildResult(String jobName, int buildNumber, Duration timeout) {
+    private BuildResult pollBuildResult(String jobName, int buildNumber, Duration timeout,
+                                        JenkinsCredentials credentials) {
         String buildUrl = jobUrl(jobName) + "/" + buildNumber;
         String url = buildUrl + "/api/json";
         Instant deadline = Instant.now().plus(timeout);
@@ -230,7 +243,7 @@ public class JenkinsBuildService {
         while (Instant.now().isBefore(deadline)) {
             try {
                 ResponseEntity<Map> response = restTemplate.exchange(
-                        url, HttpMethod.GET, new HttpEntity<>(jenkinsHelper.authHeaders()), Map.class);
+                        url, HttpMethod.GET, new HttpEntity<>(credentials.authHeaders()), Map.class);
                 Map<String, Object> body = response.getBody();
                 if (body != null && !Boolean.TRUE.equals(body.get("building"))) {
                     String result = String.valueOf(body.get("result"));
@@ -255,12 +268,12 @@ public class JenkinsBuildService {
      * Tail of a build's console output, so a failed Jenkins node explains itself in the execution
      * view instead of only linking out to Jenkins.
      */
-    public String consoleTail(String jobName, int buildNumber, int maxChars) {
+    public String consoleTail(String jobName, int buildNumber, int maxChars, JenkinsCredentials credentials) {
         if (buildNumber < 0) return null;
         String url = jobUrl(jobName) + "/" + buildNumber + "/consoleText";
         try {
             ResponseEntity<String> response = restTemplate.exchange(
-                    url, HttpMethod.GET, new HttpEntity<>(jenkinsHelper.authHeaders()), String.class);
+                    url, HttpMethod.GET, new HttpEntity<>(credentials.authHeaders()), String.class);
             String text = response.getBody();
             if (text == null) return null;
             return text.length() <= maxChars ? text : text.substring(text.length() - maxChars);

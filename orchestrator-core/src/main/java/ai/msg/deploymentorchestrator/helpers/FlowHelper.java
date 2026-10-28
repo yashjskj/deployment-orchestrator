@@ -1,6 +1,7 @@
 package ai.msg.deploymentorchestrator.helpers;
 
 import ai.msg.deploymentorchestrator.model.AuthUser;
+import ai.msg.deploymentorchestrator.model.dto.CloneFlowRequest;
 import ai.msg.deploymentorchestrator.model.dto.FlowDto;
 import ai.msg.deploymentorchestrator.model.dto.FlowSummaryDto;
 import ai.msg.deploymentorchestrator.model.dto.FlowVersionDto;
@@ -32,6 +33,12 @@ public interface FlowHelper {
     FlowDto update(Long id, SaveFlowRequest request, AuthUser actor);
 
     void delete(Long id, AuthUser actor);
+
+    /**
+     * Creates a new DRAFT flow carrying a copy of another flow's current definition under a new
+     * name. The copy starts at version 1 with no history of its own.
+     */
+    FlowDto cloneFlow(Long id, CloneFlowRequest request, AuthUser actor);
 
     List<FlowVersionDto> versions(Long id);
 

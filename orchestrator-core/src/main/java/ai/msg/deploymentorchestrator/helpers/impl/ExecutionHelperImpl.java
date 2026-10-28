@@ -9,6 +9,7 @@ import ai.msg.deploymentorchestrator.helpers.ExecutionStore;
 import ai.msg.deploymentorchestrator.helpers.FlowExecutionEngine;
 import ai.msg.deploymentorchestrator.helpers.FlowHelper;
 import ai.msg.deploymentorchestrator.helpers.FlowValidator;
+import ai.msg.deploymentorchestrator.helpers.JenkinsCredentialHelper;
 import ai.msg.deploymentorchestrator.model.AuthUser;
 import ai.msg.deploymentorchestrator.model.dto.DecisionRequest;
 import ai.msg.deploymentorchestrator.model.dto.ExecutionDetailDto;
@@ -21,6 +22,7 @@ import ai.msg.deploymentorchestrator.model.enums.ExecutionStatus;
 import ai.msg.deploymentorchestrator.model.enums.ExecutionType;
 import ai.msg.deploymentorchestrator.model.enums.FlowStatus;
 import ai.msg.deploymentorchestrator.model.enums.NodeStatus;
+import ai.msg.deploymentorchestrator.model.enums.NodeType;
 import ai.msg.deploymentorchestrator.model.enums.StageType;
 import ai.msg.deploymentorchestrator.model.flow.FlowDefinition;
 import ai.msg.deploymentorchestrator.model.flow.FlowNode;
@@ -60,6 +62,8 @@ public class ExecutionHelperImpl implements ExecutionHelper {
 
     private final AuditService auditService;
 
+    private final JenkinsCredentialHelper jenkinsCredentialHelper;
+
     // -------------------------------------------------------------- reads
 
     public List<ExecutionSummaryDto> list(Long flowId, int limit) {
@@ -93,6 +97,7 @@ public class ExecutionHelperImpl implements ExecutionHelper {
         if (request != null && request.getMetadata() != null) metadata.putAll(request.getMetadata());
 
         boolean autoApprove = request != null && request.isAutoApprove();
+        if (autoApprove) requireJenkinsTokenFor(definition, actor);
         FlowExecutionEntity execution = createExecution(
                 flow.getId(), flow.getName(), flow.getVersion(), flow.getEnvironment(),
                 ExecutionType.DEPLOY, definition, metadata, actor, null,
@@ -124,9 +129,11 @@ public class ExecutionHelperImpl implements ExecutionHelper {
             throw new ConflictException("Execution " + executionId + " is " + execution.getStatus()
                     + " and cannot be approved");
         }
+        requireJenkinsTokenFor(execution.definitionOrEmpty(), actor);
 
         execution.setStatus(ExecutionStatus.APPROVED);
         execution.setApprovedBy(actor.getEmail());
+        execution.setRunAs(actor.getEmail());
         store.save(execution);
 
         store.recordDecision(executionId, "APPROVE", actor.getEmail(), comment(request));
@@ -186,6 +193,7 @@ public class ExecutionHelperImpl implements ExecutionHelper {
             throw new ConflictException("Execution " + executionId + " is " + execution.getStatus()
                     + " and is not waiting at a gate");
         }
+        requireJenkinsTokenFor(execution.definitionOrEmpty(), actor);
 
         List<NodeExecutionEntity> waiting = store.nodes(executionId).stream()
                 .filter(node -> node.getStatus() == NodeStatus.WAITING_APPROVAL)
@@ -197,7 +205,9 @@ public class ExecutionHelperImpl implements ExecutionHelper {
         }
 
         execution.setStatus(ExecutionStatus.APPROVED);
+        execution.setRunAs(actor.getEmail());
         store.save(execution);
+        logRunAsChange(executionId, actor);
 
         store.recordDecision(executionId, "RESUME", actor.getEmail(), comment(request));
         auditService.record(actor, "EXECUTION_RESUME", "flow_execution", executionId, comment(request));
@@ -212,6 +222,7 @@ public class ExecutionHelperImpl implements ExecutionHelper {
             throw new ConflictException("Execution " + executionId + " is " + execution.getStatus()
                     + " and cannot be retried");
         }
+        requireJenkinsTokenFor(execution.definitionOrEmpty(), actor);
 
         List<NodeExecutionEntity> failed = store.nodes(executionId).stream()
                 .filter(node -> node.getStatus() == NodeStatus.FAILED || node.getStatus() == NodeStatus.RUNNING)
@@ -223,7 +234,9 @@ public class ExecutionHelperImpl implements ExecutionHelper {
         execution.setAttempt(execution.getAttempt() + 1);
         execution.setStatus(ExecutionStatus.APPROVED);
         execution.setFinishedAt(null);
+        execution.setRunAs(actor.getEmail());
         store.save(execution);
+        logRunAsChange(executionId, actor);
 
         store.recordDecision(executionId, "RETRY", actor.getEmail(), comment(request));
         store.log(executionId, "INFO", "Retry requested by " + actor.getEmail() + " — "
@@ -433,6 +446,9 @@ public class ExecutionHelperImpl implements ExecutionHelper {
                 .metadata(metadata == null ? new LinkedHashMap<>() : new LinkedHashMap<>(metadata))
                 .triggeredBy(actor == null ? "system" : actor.getEmail())
                 .approvedBy(approvedBy)
+                // Only an auto-approved run starts now; the others get run_as from whoever
+                // approves them.
+                .runAs(approvedBy)
                 .attempt(1)
                 .parentExecutionId(parentExecutionId)
                 .createdAt(now)
@@ -486,6 +502,22 @@ public class ExecutionHelperImpl implements ExecutionHelper {
         if (!engine.claimAndStart(executionId)) {
             store.log(executionId, "INFO", "Already claimed by another orchestrator instance", null);
         }
+    }
+
+    /**
+     * Refuses to start a run whose Jenkins nodes would only fail for want of the actor's token.
+     *
+     * Checked up front, before any state changes, so the UI can ask for the token and the operator
+     * can simply press the same button again. Runs without Jenkins nodes need no token at all.
+     */
+    private void requireJenkinsTokenFor(FlowDefinition definition, AuthUser actor) {
+        boolean hasJenkins = definition.allNodes().stream()
+                .anyMatch(node -> node.isEnabled() && node.getType() == NodeType.JENKINS_JOB);
+        if (hasJenkins) jenkinsCredentialHelper.require(actor.getEmail());
+    }
+
+    private void logRunAsChange(String executionId, AuthUser actor) {
+        store.log(executionId, "INFO", "Jenkins jobs from here on run as " + actor.getEmail(), null);
     }
 
     private String comment(DecisionRequest request) {

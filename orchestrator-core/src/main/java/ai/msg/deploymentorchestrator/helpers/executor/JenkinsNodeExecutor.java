@@ -1,7 +1,9 @@
 package ai.msg.deploymentorchestrator.helpers.executor;
 
 import ai.msg.deploymentorchestrator.config.ExecutionConfig;
+import ai.msg.deploymentorchestrator.exception.JenkinsTokenException;
 import ai.msg.deploymentorchestrator.helpers.JenkinsBuildService;
+import ai.msg.deploymentorchestrator.helpers.JenkinsCredentialHelper;
 import ai.msg.deploymentorchestrator.model.enums.NodeType;
 import ai.msg.deploymentorchestrator.model.flow.FlowNode;
 import ai.msg.deploymentorchestrator.model.flow.JenkinsSpec;
@@ -17,7 +19,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 
-/** Triggers a Jenkins job with its build parameters and waits for the build to finish. */
+/**
+ * Triggers a Jenkins job with its build parameters and waits for the build to finish, as the user
+ * the run is running as ({@link NodeExecutionContext#runAs()}).
+ */
 @RequiredArgsConstructor
 @Component
 public class JenkinsNodeExecutor implements NodeExecutor {
@@ -27,6 +32,8 @@ public class JenkinsNodeExecutor implements NodeExecutor {
     private final JenkinsBuildService jenkinsBuildService;
 
     private final ExecutionConfig executionConfig;
+
+    private final JenkinsCredentialHelper jenkinsCredentialHelper;
 
     @Override
     public NodeType supportedType() {
@@ -50,7 +57,8 @@ public class JenkinsNodeExecutor implements NodeExecutor {
             });
         }
 
-        String request = "job: " + spec.getJobName() + "\nparameters:\n" + describe(resolved);
+        String request = "job: " + spec.getJobName() + "\nas: " + context.runAs()
+                + "\nparameters:\n" + describe(resolved);
 
         Duration timeout = node.getTimeoutSeconds() > 0
                 ? Duration.ofSeconds(node.getTimeoutSeconds())
@@ -61,26 +69,45 @@ public class JenkinsNodeExecutor implements NodeExecutor {
         logFields.put(JSON_LOGGER_FIELDS.nodeId, node.getId());
         logFields.put(JSON_LOGGER_FIELDS.nodeName, node.getName());
 
-        JenkinsBuildService.BuildResult result = jenkinsBuildService.triggerAndWait(
-                spec.getJobName(), resolved, spec.isWaitForCompletion(), timeout, logFields);
+        BuildWithConsole outcome;
+        try {
+            // The console tail is read inside the same call, with the same credentials, because a
+            // failed build's console is what explains it.
+            outcome = jenkinsCredentialHelper.call(context.runAs(), credentials -> {
+                JenkinsBuildService.BuildResult build = jenkinsBuildService.triggerAndWait(
+                        spec.getJobName(), resolved, spec.isWaitForCompletion(), timeout, credentials, logFields);
+                // Only pull the console log when it will actually be read: on failure. A passing
+                // build's full console is noise and can be enormous.
+                String console = !build.success() && build.buildNumber() >= 0
+                        ? jenkinsBuildService.consoleTail(spec.getJobName(), build.buildNumber(),
+                                executionConfig.getMaxResponseChars() / 2, credentials)
+                        : null;
+                return new BuildWithConsole(build, console);
+            });
+        }
+        catch (JenkinsTokenException e) {
+            // No build was triggered. The message names the user and what to fix, so the operator
+            // can update the token and press Retry.
+            log.warn("Jenkins node '{}' could not run as {}: {}", node.getName(), context.runAs(), e.getReason());
+            return NodeOutcome.failed(request, null, e.getMessage(), null);
+        }
 
+        JenkinsBuildService.BuildResult result = outcome.build();
+        String consoleTail = outcome.console();
         StringBuilder response = new StringBuilder(result.message());
         if (result.buildUrl() != null) response.append("\nbuild: ").append(result.buildUrl());
 
-        // Only pull the console log when it will actually be read: on failure, or when there is
-        // nothing else to show. A passing build's full console is noise and can be enormous.
-        if (!result.success() && result.buildNumber() >= 0) {
-            String console = jenkinsBuildService.consoleTail(spec.getJobName(), result.buildNumber(),
-                    executionConfig.getMaxResponseChars() / 2);
-            if (console != null && !console.isBlank()) {
-                response.append("\n\n--- console (tail) ---\n").append(console);
-            }
+        if (consoleTail != null && !consoleTail.isBlank()) {
+            response.append("\n\n--- console (tail) ---\n").append(consoleTail);
         }
 
         String responseText = Placeholders.truncate(response.toString(), executionConfig.getMaxResponseChars());
         return result.success()
                 ? NodeOutcome.ok(request, responseText, result.buildUrl())
                 : NodeOutcome.failed(request, responseText, result.message(), result.buildUrl());
+    }
+
+    private record BuildWithConsole(JenkinsBuildService.BuildResult build, String console) {
     }
 
     private String describe(Map<String, String> parameters) {

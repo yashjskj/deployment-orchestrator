@@ -19,14 +19,23 @@ export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler || (() => {});
 }
 
+// Set by App so any call that fails for want of a usable Jenkins token opens the token dialog,
+// wherever in the UI it was made. `quiet` requests (background reference-data loads) skip it, so
+// merely viewing a page never pops a dialog.
+let onJenkinsToken = () => {};
+export function setJenkinsTokenHandler(handler) {
+  onJenkinsToken = handler || (() => {});
+}
+
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
-async function request(method, path, body) {
+async function request(method, path, body, { quiet = false } = {}) {
   const headers = {};
   const token = storedToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -61,7 +70,11 @@ async function request(method, path, body) {
   if (!response.ok) {
     // The backend writes operator-readable messages (GlobalExceptionHandler), so show them
     // verbatim rather than inventing a generic one.
-    throw new ApiError(response.status, payload?.message || `${response.status} ${response.statusText}`);
+    const message = payload?.message || `${response.status} ${response.statusText}`;
+    // JENKINS_TOKEN_MISSING / JENKINS_TOKEN_INVALID arrive as 403, never 401, so they do not sign
+    // the user out above — they ask for a token instead.
+    if (payload?.code?.startsWith("JENKINS_TOKEN") && !quiet) onJenkinsToken({ code: payload.code, message });
+    throw new ApiError(response.status, message, payload?.code);
   }
   return payload;
 }
@@ -76,6 +89,7 @@ export const api = {
   createFlow: (payload) => request("POST", "/api/flows", payload),
   updateFlow: (id, payload) => request("PUT", `/api/flows/${id}`, payload),
   deleteFlow: (id) => request("DELETE", `/api/flows/${id}`),
+  cloneFlow: (id, payload) => request("POST", `/api/flows/${id}/clone`, payload),
   flowVersions: (id) => request("GET", `/api/flows/${id}/versions`),
   restoreFlowVersion: (id, version) => request("POST", `/api/flows/${id}/versions/${version}/restore`),
 
@@ -89,12 +103,17 @@ export const api = {
   nodeAction: (id, nodeId, action, payload) =>
     request("POST", `/api/executions/${id}/nodes/${encodeURIComponent(nodeId)}/${action}`, payload || {}),
 
-  jenkinsJobs: () => request("GET", "/api/jenkins/jobs"),
+  jenkinsJobs: ({ quiet } = {}) => request("GET", "/api/jenkins/jobs", undefined, { quiet }),
   refreshJenkinsJobs: () => request("POST", "/api/jenkins/jobs/refresh"),
   jobParameters: (job) => request("GET", `/api/jenkins/job-parameters?job=${encodeURIComponent(job)}`),
   jobChoices: (job, values) => request("POST", "/api/jenkins/job-parameters/choices", { job, values }),
+  jenkinsToken: () => request("GET", "/api/jenkins/token"),
+  saveJenkinsToken: (token) => request("PUT", "/api/jenkins/token", { token }),
+  deleteJenkinsToken: () => request("DELETE", "/api/jenkins/token"),
 
   dbEngines: () => request("GET", "/api/db/engines"),
+  dbDatabases: (engine, host) =>
+    request("GET", `/api/db/databases?engine=${encodeURIComponent(engine)}&host=${encodeURIComponent(host)}`),
 
   users: () => request("GET", "/api/users"),
   saveUser: (payload) => request("POST", "/api/users", payload),

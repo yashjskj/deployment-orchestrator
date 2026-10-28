@@ -3,6 +3,7 @@ package ai.msg.deploymentorchestrator.controller;
 import ai.msg.deploymentorchestrator.exception.BadRequestException;
 import ai.msg.deploymentorchestrator.exception.ConflictException;
 import ai.msg.deploymentorchestrator.exception.ForbiddenException;
+import ai.msg.deploymentorchestrator.exception.JenkinsTokenException;
 import ai.msg.deploymentorchestrator.exception.NotFoundException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -51,6 +52,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<Map<String, Object>> forbidden(ForbiddenException e) {
         return body(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
+    /**
+     * 403, never 401: the frontend treats 401 as "session expired" and signs the user out, which
+     * is the wrong answer to "your Jenkins token is bad". The {@code code} is what the UI keys on
+     * to open the token dialog.
+     */
+    @ExceptionHandler(JenkinsTokenException.class)
+    public ResponseEntity<Map<String, Object>> jenkinsToken(JenkinsTokenException e) {
+        ResponseEntity<Map<String, Object>> response = body(HttpStatus.FORBIDDEN, e.getMessage());
+        response.getBody().put("code", e.getReason().name());
+        return response;
     }
 
     @ExceptionHandler(AccessDeniedException.class)

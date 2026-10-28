@@ -3,7 +3,6 @@ package ai.msg.deploymentorchestrator.helpers;
 import ai.msg.deploymentorchestrator.model.dto.DynamicChoicesDto;
 import ai.msg.deploymentorchestrator.model.dto.JenkinsJobDto;
 import ai.msg.deploymentorchestrator.model.dto.JobParameterDto;
-import org.springframework.http.HttpHeaders;
 import org.springframework.web.util.UriUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -18,19 +17,27 @@ import java.util.Map;
  * load; parameter definitions are deliberately *not* cached, because a job gaining or changing a
  * parameter has to show up in the editor immediately — that is what "fetch the build parameters
  * dynamically" has to mean for the designer to be trustworthy.
+ *
+ * Every call is made with the caller's own {@link JenkinsCredentials}; one Jenkins rejects throws
+ * JenkinsTokenException(JENKINS_TOKEN_INVALID) instead of degrading to an empty answer, because an
+ * empty job list caused by a bad token looks exactly like a Jenkins with no jobs.
  */
 public interface JenkinsHelper {
 
-    List<JenkinsJobDto> jobs();
+    /**
+     * The cached job list, read from Jenkins with these credentials the first time anyone asks.
+     * Shared between users: the list is the same for everyone who can see the jobs at all.
+     */
+    List<JenkinsJobDto> jobs(JenkinsCredentials credentials);
 
     /** Re-reads the catalogue now — backs the designer's "Refresh jobs" button. */
-    List<JenkinsJobDto> refreshJobs();
+    List<JenkinsJobDto> refreshJobs(JenkinsCredentials credentials);
 
     /**
      * Live parameter definitions for one job: name, kind, choices, default and description — one
      * entry per input the designer should render.
      */
-    List<JobParameterDto> jobParameters(String jobName);
+    List<JobParameterDto> jobParameters(String jobName, JenkinsCredentials credentials);
 
     /**
      * Choices each Active Choices parameter of the job offers for the values picked so far, from
@@ -39,12 +46,12 @@ public interface JenkinsHelper {
     Map<String, DynamicChoicesDto> dynamicChoices(String jobName, Map<String, String> values);
 
     /**
-     * Basic-auth headers for the configured Jenkins credential, empty when none is configured.
+     * Confirms Jenkins accepts the credentials, via /me/api/json.
      *
-     * Exposed because build triggering and console polling live in JenkinsBuildService but have to
-     * authenticate as the same user against the same Jenkins.
+     * @return the Jenkins user id the token belongs to
+     * @throws ai.msg.deploymentorchestrator.exception.JenkinsTokenException when Jenkins rejects it
      */
-    HttpHeaders authHeaders();
+    String verify(JenkinsCredentials credentials);
 
     /**
      * Jenkins addresses folders as /job/a/job/b, so a name already containing a slash is a path

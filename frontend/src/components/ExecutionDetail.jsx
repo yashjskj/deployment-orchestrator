@@ -85,7 +85,7 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
 
   const loadRefData = useCallback(() => {
     if (refData) return;
-    Promise.all([api.jenkinsJobs().catch(() => []), api.dbEngines().catch(() => null)]).then(
+    Promise.all([api.jenkinsJobs({ quiet: true }).catch(() => []), api.dbEngines().catch(() => null)]).then(
       ([jenkinsJobs, dbEngines]) => setRefData({ jenkinsJobs: jenkinsJobs || [], dbEngines }),
     );
   }, [refData]);

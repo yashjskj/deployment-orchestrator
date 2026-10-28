@@ -13,8 +13,11 @@ import java.io.Serializable;
  *
  * Values come from the bundled {@code application.properties} and are then overridden by whatever
  * the central config service returns — msgai-config-client installs its payload as a property
- * source that sits *above* the bundled file (see start.sh for the system properties it reads). So
- * the Jenkins token never needs to be committed.
+ * source that sits *above* the bundled file (see start.sh for the system properties it reads).
+ *
+ * There is deliberately no service credential here. Every Jenkins call is made as the signed-in
+ * user, with their own API token (username = their sign-in email), so Jenkins' own permissions
+ * and audit trail apply to each person — see JenkinsCredentialHelper.
  */
 @Getter
 @Setter
@@ -24,22 +27,12 @@ public class JenkinsConfig implements Serializable {
     @Value("${orchestrator.jenkins.url:https://jenkins.internal.netomi.com}")
     private String jenkinsUrl;
 
-    @Value("${orchestrator.jenkins.user:}")
-    private String jenkinsUser;
-
-    @Value("${orchestrator.jenkins.token:}")
-    private String jenkinsToken;
-
     /**
      * Only jobs whose name matches are offered in the designer. The default keeps every job;
      * narrow it (e.g. {@code .*-deploy-pipeline-kubernetes}) to declutter a busy Jenkins.
      */
     @Value("${orchestrator.jenkins.job-filter-regex:.*}")
     private String jenkinsJobFilterRegex;
-
-    public boolean hasAuth() {
-        return jenkinsUser != null && !jenkinsUser.isBlank() && jenkinsToken != null && !jenkinsToken.isBlank();
-    }
 
     public String baseUrl() {
         return jenkinsUrl == null ? "" : jenkinsUrl.replaceAll("/+$", "");

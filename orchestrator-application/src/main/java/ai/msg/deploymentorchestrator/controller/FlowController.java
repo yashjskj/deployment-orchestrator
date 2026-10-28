@@ -2,6 +2,7 @@ package ai.msg.deploymentorchestrator.controller;
 
 import ai.msg.deploymentorchestrator.helpers.FlowHelper;
 import ai.msg.deploymentorchestrator.model.AuthUser;
+import ai.msg.deploymentorchestrator.model.dto.CloneFlowRequest;
 import ai.msg.deploymentorchestrator.model.dto.FlowDto;
 import ai.msg.deploymentorchestrator.model.dto.FlowSummaryDto;
 import ai.msg.deploymentorchestrator.model.dto.FlowVersionDto;
@@ -69,6 +70,14 @@ public class FlowController {
     @PreAuthorize(CAN_EDIT)
     public void delete(@PathVariable Long id, @AuthenticationPrincipal AuthUser user) {
         flowHelper.delete(id, user);
+    }
+
+    /** A new DRAFT flow with this one's current definition, under a new name. */
+    @PostMapping("/{id}/clone")
+    @PreAuthorize(CAN_EDIT)
+    public FlowDto cloneFlow(@PathVariable Long id, @Valid @RequestBody CloneFlowRequest request,
+                             @AuthenticationPrincipal AuthUser user) {
+        return flowHelper.cloneFlow(id, request, user);
     }
 
     @GetMapping("/{id}/versions")
