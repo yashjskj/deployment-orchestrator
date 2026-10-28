@@ -54,6 +54,8 @@ services:
 
       ORCHESTRATOR_GITHUB_TOKEN: ${GITHUB_TOKEN:-}
 
+      ORCHESTRATOR_AI_GATEWAY_URL: ${AI_GATEWAY_URL:-http://llm-gw-qa.internal.netomi.com/openai-api/v1/responses}
+
       ORCHESTRATOR_DB_USERNAME: ${QUERY_DB_USERNAME:-}
       ORCHESTRATOR_DB_PASSWORD: ${QUERY_DB_PASSWORD:-}
       # AURORA_MYSQL, matching orchestrator.db.engines.aurora-mysql.hosts: DbTargetConfig reads

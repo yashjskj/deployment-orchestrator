@@ -9,8 +9,11 @@ import {
   countNodes,
   emptyDefinition,
   formatTime,
+  isPlaceholderGroupName,
   pruneDefinition,
+  pruneNode,
 } from "../model.js";
+import { useAutoName } from "../autoName.js";
 
 /**
  * The flow designer: three stages, each an ordered list of groups, each group a set of nodes that
@@ -97,11 +100,54 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
 
   const nodeCount = useMemo(() => countNodes(definition), [definition]);
 
+  // What the AI sees of the flow around a node or group, so its names fit the flow: the flow-wide
+  // environment it can leave out, run placeholders that hint at service names, and the names
+  // already there whose style and abbreviations it should match.
+  const namingContext = useMemo(() => {
+    const groups = definition.stages.flatMap((stage) => stage.groups || []);
+    return {
+      flowName: flow?.name || "",
+      environment: flow?.environment || "",
+      metadataKeys: Object.keys(definition.metadata || {}),
+      nodeNames: groups.flatMap((group) => (group.nodes || []).map((node) => node.name?.trim()).filter(Boolean)),
+      groupNames: groups.map((group) => group.name?.trim()).filter((name) => !isPlaceholderGroupName(name)),
+    };
+  }, [definition, flow?.name, flow?.environment]);
+
   const updateStage = (stageId, updater) =>
     setDefinition((current) => ({
       ...current,
       stages: current.stages.map((stage) => (stage.stage === stageId ? updater(stage) : stage)),
     }));
+
+  // AI names land a second or two after they were asked for, so they are merged into the current
+  // state by id rather than through what any render saw — and only if the name is still one the AI
+  // may replace, in case somebody typed one in the meantime. Node names must be unique across the
+  // whole flow (the backend refuses duplicates), so a clash gets a numeric suffix.
+  const autoNameNode = (nodeId, name) =>
+    setDefinition((current) => {
+      const taken = new Set();
+      for (const stage of current.stages)
+        for (const group of stage.groups || [])
+          for (const node of group.nodes || []) if (node.id !== nodeId && node.name) taken.add(node.name.trim().toLowerCase());
+      let unique = name;
+      for (let n = 2; taken.has(unique.toLowerCase()); n += 1) unique = `${name} ${n}`;
+
+      return {
+        ...current,
+        stages: current.stages.map((stage) => ({
+          ...stage,
+          groups: (stage.groups || []).map((group) => ({
+            ...group,
+            nodes: (group.nodes || []).map((node) =>
+              node.id === nodeId && (node.autoNamed || !node.name?.trim())
+                ? { ...node, name: unique, autoNamed: true }
+                : node,
+            ),
+          })),
+        })),
+      };
+    });
 
   const save = async () => {
     setError("");
@@ -318,6 +364,8 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
               onLoadJobParams={loadJobParams}
               jobParams={jobParams}
               dbEngines={dbEngines}
+              onAutoNameNode={autoNameNode}
+              namingContext={namingContext}
               onChange={(updater) => updateStage(stageMeta.id, updater)}
             />
           );
@@ -340,13 +388,35 @@ function normalize(definition) {
   };
 }
 
-function StageSection({ meta, stage, onChange, readOnly, jenkinsJobs, onLoadJobParams, jobParams, dbEngines }) {
+function StageSection({
+  meta,
+  stage,
+  onChange,
+  onAutoNameNode,
+  namingContext,
+  readOnly,
+  jenkinsJobs,
+  onLoadJobParams,
+  jobParams,
+  dbEngines,
+}) {
   const groups = stage.groups || [];
 
   const setGroups = (nextGroups) => onChange((current) => ({ ...current, groups: nextGroups }));
 
   const updateGroup = (index, patch) =>
     setGroups(groups.map((group, i) => (i === index ? { ...group, ...patch } : group)));
+
+  // Same merge-into-current-state rule as autoNameNode in the designer.
+  const autoNameGroup = (groupId, name) =>
+    onChange((current) => ({
+      ...current,
+      groups: (current.groups || []).map((group) =>
+        group.id === groupId && (group.autoNamed || isPlaceholderGroupName(group.name))
+          ? { ...group, name, autoNamed: true }
+          : group,
+      ),
+    }));
 
   const moveGroup = (index, direction) => {
     const target = index + direction;
@@ -398,11 +468,13 @@ function StageSection({ meta, stage, onChange, readOnly, jenkinsJobs, onLoadJobP
             >
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
                 <Mono style={{ color: "var(--text-faint)" }}>{groupIndex + 1}</Mono>
-                <Input
-                  value={group.name}
-                  disabled={readOnly}
-                  onChange={(value) => updateGroup(groupIndex, { name: value })}
-                  style={{ maxWidth: 260 }}
+                <GroupNameField
+                  group={group}
+                  stage={meta.id}
+                  namingContext={namingContext}
+                  readOnly={readOnly}
+                  onChange={(value) => updateGroup(groupIndex, { name: value, autoNamed: false })}
+                  onAutoName={(name) => autoNameGroup(group.id, name)}
                 />
                 <Select
                   value={group.mode}
@@ -445,6 +517,8 @@ function StageSection({ meta, stage, onChange, readOnly, jenkinsJobs, onLoadJobP
                     onLoadJobParams={onLoadJobParams}
                     jobParams={jobParams}
                     dbEngines={dbEngines}
+                    onAutoName={onAutoNameNode}
+                    autoNameContext={{ ...namingContext, stage: meta.id, groupName: group.name }}
                     onChange={(next) =>
                       updateGroup(groupIndex, {
                         nodes: group.nodes.map((candidate, i) => (i === nodeIndex ? next : candidate)),
@@ -539,6 +613,56 @@ function MetadataEditor({ metadata, onChange, readOnly }) {
             + Add placeholder
           </Btn>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A group's name, generated by AI from its nodes once they all have names, and regenerated as they
+ * change — while it is still the "Step N" placeholder or a name the AI gave it.
+ */
+function GroupNameField({ group, stage, namingContext, readOnly, onChange, onAutoName }) {
+  const nodes = group.nodes || [];
+  const ready = nodes.length > 0 && nodes.every((node) => node.name?.trim());
+  const signature = ready
+    ? JSON.stringify([group.mode, nodes.map((node) => [node.type, node.name.trim()])])
+    : null;
+
+  const naming = useAutoName({
+    enabled: !readOnly && !!group.id,
+    eligible: !!group.autoNamed || isPlaceholderGroupName(group.name),
+    // A "Step N" group in a saved flow is left alone until its nodes change.
+    blank: false,
+    signature,
+    fetchName: () =>
+      api.suggestGroupName({
+        stage,
+        parallel: group.mode === "PARALLEL",
+        nodes: nodes.map(pruneNode),
+        flowName: namingContext?.flowName,
+        environment: namingContext?.environment,
+        otherNames: (namingContext?.groupNames || []).filter((name) => name !== group.name?.trim()),
+      }),
+    apply: onAutoName,
+  });
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 290, flex: "0 1 290px" }}>
+      <Input
+        value={group.name}
+        disabled={readOnly}
+        onChange={onChange}
+        placeholder={naming ? "Naming…" : "Group name"}
+        style={{ maxWidth: 260 }}
+      />
+      {(naming || group.autoNamed) && (
+        <span
+          title={naming ? "Generating a name from this group's nodes…" : "Named by AI from this group's nodes — type to replace it"}
+          style={{ fontSize: 12, opacity: naming ? 0.5 : 1 }}
+        >
+          ✨
+        </span>
       )}
     </div>
   );

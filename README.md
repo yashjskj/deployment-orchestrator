@@ -173,6 +173,8 @@ Everything is under `/api`. All of it requires a bearer token except the two sig
 | POST | `/api/executions/{id}/nodes/{nodeId}/skip` | RM | Continue past a failed node |
 | POST | `/api/executions/{id}/nodes/{nodeId}/reset` | RM | Queue a skipped/failed node again |
 | POST | `/api/executions/{id}/rollback` | RM | Prepare a rollback run |
+| POST | `/api/ai/names/node` | SRE+ | AI name for a node from its details (`{stage, groupName, node}`) |
+| POST | `/api/ai/names/group` | SRE+ | AI name for a group from its nodes (`{stage, parallel, nodes}`) |
 | GET | `/api/jenkins/token` | any | The caller's Jenkins token status (never the token) |
 | PUT | `/api/jenkins/token` | any | Set/replace the caller's token (`{token}`); verified against Jenkins first |
 | DELETE | `/api/jenkins/token` | any | Remove the caller's token |
@@ -242,6 +244,10 @@ orchestrator.jenkins.url=https://jenkins.internal.netomi.com
 # no jenkins user/token — each user saves their own API token in the UI (see "Jenkins tokens")
 orchestrator.jenkins.job-filter-regex=.*      # narrow to declutter the job picker
 
+# ai naming — the in-house LLM gateway (OpenAI Responses API); blank url turns it off
+orchestrator.ai.gateway-url=http://llm-gw-qa.internal.netomi.com/openai-api/v1/responses
+orchestrator.ai.model=gpt-5.1-2025-11-13
+
 # github, read-only Contents access — lists choices for Active Choices parameters such as
 # config-update's ServiceName (jenkins/script-sources.json); without it those stay text boxes
 orchestrator.github.token=...
@@ -303,6 +309,18 @@ a row needs a signed-in release manager. `orchestrator.auth.bootstrap-release-ma
 deadlock — the listed emails are seeded as `RELEASE_MANAGER` **only when `app_user` is empty**, so
 it can never silently re-grant access somebody revoked.
 
+### AI-generated names
+
+In the designer, a node is named by the in-house LLM gateway once its details are filled in (a
+Jenkins job picked, a curl command or a query entered), and a group once all of its nodes have names.
+Names marked ✨ are regenerated when the details change; typing a name turns that off for that node
+or group, and clearing it asks again. Saved flows are not renamed on open — only on an edit.
+
+What is sent: the node's type, job and parameters, curl command, or SQL, **with credentials masked**
+(`SecretMasker`, as in the logs), plus the stage and group name. Names are de-duplicated across the
+flow. If the gateway is down or `orchestrator.ai.gateway-url` is blank, names simply stay as typed —
+and a blank one still gets the backend's default on save.
+
 ### Jenkins tokens
 
 There is no shared Jenkins credential. Every Jenkins call is made as a person, with **their own API
@@ -362,7 +380,7 @@ Existing databases need `sql/migrations/2026-10-28-per-user-jenkins-tokens.sql` 
 dependencies — `msgai-config-client` among them — resolve without extra setup.
 
 ```bash
-./mvnw -s maven/settings/settings.xml test     # 92 tests
+./mvnw -s maven/settings/settings.xml test     # 100 tests
 ```
 
 Tests cover the logic that is easy to get subtly wrong and cheap to pin down: the curl tokenizer's

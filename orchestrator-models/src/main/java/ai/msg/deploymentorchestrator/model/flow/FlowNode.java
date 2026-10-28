@@ -31,6 +31,13 @@ public class FlowNode {
 
     private String name;
 
+    /**
+     * True while the name is one the designer generated with AI rather than one a person typed.
+     * Such a name is regenerated when the node's details change; typing a name clears the flag
+     * and the name is left alone from then on.
+     */
+    private boolean autoNamed = false;
+
     private NodeType type;
 
     private JenkinsSpec jenkins;

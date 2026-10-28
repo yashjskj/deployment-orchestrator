@@ -111,6 +111,9 @@ export const api = {
   saveJenkinsToken: (token) => request("PUT", "/api/jenkins/token", { token }),
   deleteJenkinsToken: () => request("DELETE", "/api/jenkins/token"),
 
+  suggestNodeName: (payload) => request("POST", "/api/ai/names/node", payload),
+  suggestGroupName: (payload) => request("POST", "/api/ai/names/group", payload),
+
   dbEngines: () => request("GET", "/api/db/engines"),
   dbDatabases: (engine, host) =>
     request("GET", `/api/db/databases?engine=${encodeURIComponent(engine)}&host=${encodeURIComponent(host)}`),

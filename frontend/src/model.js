@@ -114,6 +114,7 @@ export function pruneNode(node) {
   const pruned = {
     id: node.id,
     name: node.name,
+    autoNamed: !!node.autoNamed,
     type: node.type,
     enabled: node.enabled !== false,
     continueOnFailure: !!node.continueOnFailure,
@@ -128,6 +129,30 @@ export function pruneNode(node) {
   if (node.type === "CURL") pruned.curl = node.curl;
   if (node.type === "DB_QUERY") pruned.dbQuery = node.dbQuery;
   return pruned;
+}
+
+/**
+ * Whether a node's details are filled in enough to describe it — the point at which the designer
+ * asks the AI for a name. Mirrors what the backend validator requires per type.
+ */
+export function isNodeComplete(node) {
+  switch (node?.type) {
+    case "JENKINS_JOB":
+      return !!node.jenkins?.jobName?.trim();
+    case "CURL":
+      return !!node.curl?.command?.trim();
+    case "DB_QUERY":
+      return !!(node.dbQuery?.engine && node.dbQuery?.host && node.dbQuery?.query?.trim());
+    case "MANUAL_GATE":
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** "Step 3" is what a new group is called before anyone names it. */
+export function isPlaceholderGroupName(name) {
+  return !name?.trim() || /^step \d+$/i.test(name.trim());
 }
 
 export function pruneDefinition(definition) {

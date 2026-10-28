@@ -5,6 +5,7 @@ import ai.msg.deploymentorchestrator.exception.ConflictException;
 import ai.msg.deploymentorchestrator.exception.ForbiddenException;
 import ai.msg.deploymentorchestrator.exception.JenkinsTokenException;
 import ai.msg.deploymentorchestrator.exception.NotFoundException;
+import ai.msg.deploymentorchestrator.exception.UpstreamException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -64,6 +65,11 @@ public class GlobalExceptionHandler {
         ResponseEntity<Map<String, Object>> response = body(HttpStatus.FORBIDDEN, e.getMessage());
         response.getBody().put("code", e.getReason().name());
         return response;
+    }
+
+    @ExceptionHandler(UpstreamException.class)
+    public ResponseEntity<Map<String, Object>> upstream(UpstreamException e) {
+        return body(HttpStatus.BAD_GATEWAY, e.getMessage());
     }
 
     @ExceptionHandler(AccessDeniedException.class)

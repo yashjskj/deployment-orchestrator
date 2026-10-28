@@ -33,6 +33,9 @@ public class NodeGroup {
 
     private String name;
 
+    /** As {@link FlowNode#isAutoNamed()}: the name was generated from the group's nodes. */
+    private boolean autoNamed = false;
+
     private ExecutionMode mode = ExecutionMode.SEQUENTIAL;
 
     private List<FlowNode> nodes = new ArrayList<>();
