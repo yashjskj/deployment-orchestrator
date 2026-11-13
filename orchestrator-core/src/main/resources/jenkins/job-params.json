@@ -214,5 +214,56 @@
                 "paramType": "stringParam"
             }
         ]
+    },
+    {
+        "name": "devops",
+        "jobName": "aws-azure-efs-sync-execution-pipeline",
+        "scriptPath": "Jenkinsfiles/awsAzureEfsSyncExecution.Jenkinsfile",
+        "defaultBranch": "master",
+        "enableConcurrent": true,
+        "jobParams": [
+            {
+                "paramDisplayName": "CLOUD",
+                "paramName": [
+                    "AWS",
+                    "AZURE"
+                ],
+                "paramDescription": "Choose your App Name? \n VOC Service Running: dev, qa, usprod",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "APP_NAME",
+                "paramName": [
+                    "ds-llm-model-serving",
+                    "ds-knowledge-base",
+                    "ds-sense",
+                    "ds-core",
+                    "ds-voc-analyzer",
+                    "ds-gateway"
+                ],
+                "paramDescription": "Choose your App Name? \n VOC Service Running: dev, qa, usprod",
+                "paramType": "choiceParam"
+            },
+            {
+                "paramDisplayName": "ENVIRONMENT",
+                "paramType": "activeChoiceReactiveParam",
+                "paramDescription": "Choose your target environment?",
+                "paramChoiceType": "SINGLE_SELECT",
+                "paramReferencedParameter": "CLOUD",
+                "paramGroovyScript": "if (CLOUD == 'AWS') {\n  return ['dev1', 'qa', 'qa-beta','qa-gamma', 'qainternal', 'usdr', 'euprod', 'sgprod', 'usprod', 'usprod-beta', 'azus'] \n}"
+            },
+            {
+                "paramDisplayName": "CMR_NUMBER",
+                "paramName": "CMR-",
+                "paramDescription": "Provide CMR Number for Production. Example: CMR-232",
+                "paramType": "stringParam"
+            },
+            {
+                "paramDisplayName": "SYNC_BUILD_NUMBER",
+                "paramName": "",
+                "paramDescription": "Enter the Build Number which you want sync from AWS S3 to AWS EFS and Azure Blob to NFS.\n Please enter dependencies pipeline build numbers - https://jenkins.internal.netomi.com/job/aws-azure-efs-sync-execution-pipeline/search/?q=dependencies&Jenkins-Crumb=1d70ac8037f31de7bb01c3a56e8ad329a3bdbcc57a50269bf526c7308f445e32",
+                "paramType": "stringParam"
+            }
+        ]
     }
 ]
