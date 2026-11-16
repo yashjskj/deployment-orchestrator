@@ -2,8 +2,11 @@ package ai.msg.deploymentorchestrator.helpers;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -14,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -59,6 +64,25 @@ class JenkinsTriggerUriTest {
                 HttpMethod.POST, HttpEntity.EMPTY, Void.class);
 
         server.verify();
+    }
+
+    @Test
+    void nothingIsSubmittedOnPlainBuildIsRecognisedAsAParameterizedJob() {
+        // Real body from generic_seed_job when every parameter was left blank.
+        HttpClientErrorException nothingSubmitted = badRequest(
+                "{\"servlet\":\"Stapler\",\"message\":\"Nothing is submitted\",\"status\":\"400\"}");
+
+        assertTrue(JenkinsBuildService.isParameterizedJobRejectingPlainBuild(
+                URI.create(JOB + "/build"), nothingSubmitted));
+        assertFalse(JenkinsBuildService.isParameterizedJobRejectingPlainBuild(
+                URI.create(JOB + "/buildWithParameters"), nothingSubmitted));
+        assertFalse(JenkinsBuildService.isParameterizedJobRejectingPlainBuild(
+                URI.create(JOB + "/build"), badRequest("some other problem")));
+    }
+
+    private static HttpClientErrorException badRequest(String body) {
+        return HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", new HttpHeaders(),
+                body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
     }
 
     /** Decoded the way Jenkins (a servlet container) will decode it. */

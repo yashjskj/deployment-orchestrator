@@ -119,8 +119,20 @@ public class JenkinsBuildService {
 
         URI url = triggerUri(jobUrl(jobName), parameters);
         try {
-            ResponseEntity<Void> response =
-                    restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(headers), Void.class);
+            ResponseEntity<Void> response;
+            try {
+                response = restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(headers), Void.class);
+            }
+            catch (RestClientResponseException e) {
+                if (!isParameterizedJobRejectingPlainBuild(url, e)) throw e;
+                // Every parameter was left blank (so all were omitted), but the job is
+                // parameterized: Jenkins refuses a bare /build with 400 "Nothing is submitted".
+                // /buildWithParameters with no query starts it with the job's own defaults.
+                event("jenkins_trigger_retry", jobName, logFields)
+                        .info("Job is parameterized; retrying with buildWithParameters and Jenkins defaults");
+                response = restTemplate.exchange(URI.create(jobUrl(jobName) + "/buildWithParameters"),
+                        HttpMethod.POST, new HttpEntity<>(headers), Void.class);
+            }
             String location = response.getHeaders().getFirst("Location");
             if (location == null) {
                 String error = "Jenkins returned HTTP " + response.getStatusCode().value() + " with no queue location";
@@ -183,6 +195,13 @@ public class JenkinsBuildService {
                 UriUtils.encode(name, StandardCharsets.UTF_8),
                 UriUtils.encode(value == null ? "" : value, StandardCharsets.UTF_8)));
         return builder.build(true).toUri();
+    }
+
+    /** Jenkins' answer to a plain POST /build on a job that has parameter definitions. */
+    static boolean isParameterizedJobRejectingPlainBuild(URI url, RestClientResponseException e) {
+        return url.getPath().endsWith("/build")
+                && e.getStatusCode().value() == 400
+                && e.getResponseBodyAsString().contains("Nothing is submitted");
     }
 
     private JsonEvent event(String event, String jobName, Map<JSON_LOGGER_FIELDS, Object> logFields) {
