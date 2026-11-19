@@ -48,7 +48,7 @@ export default function JenkinsTokenDialog({ user, status, prompt, onClose, onSa
       <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
         {status?.configured ? "Update your Jenkins token" : "Add your Jenkins token"}
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 16, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16, lineHeight: 1.6 }}>
         Jenkins jobs you start — and the job lists you see in the designer — use your own Jenkins API
         token, so builds show up in Jenkins as started by you.
       </div>
@@ -75,7 +75,7 @@ export default function JenkinsTokenDialog({ user, status, prompt, onClose, onSa
 
       <div style={{ display: "grid", gap: 12 }}>
         <Field label="Jenkins username" hint="Always your sign-in email.">
-          <Mono style={{ fontSize: 12 }}>{username}</Mono>
+          <Mono style={{ fontSize: 13 }}>{username}</Mono>
         </Field>
         <Field
           label="API token"
@@ -102,7 +102,7 @@ export default function JenkinsTokenDialog({ user, status, prompt, onClose, onSa
           />
         </Field>
         {status?.configured && (
-          <div style={{ fontSize: 10.5, color: "var(--text-faint)" }}>
+          <div style={{ fontSize: 11.5, color: "var(--text-faint)" }}>
             Saved token: {status.valid ? "working" : "rejected by Jenkins"}
             {status.verifiedAt ? ` · last verified ${formatTime(status.verifiedAt)}` : ""}
           </div>

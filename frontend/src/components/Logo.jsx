@@ -16,11 +16,11 @@ export default function Logo({ size = 26 }) {
           flexShrink: 0,
         }}
       />
-      <div style={{ lineHeight: 1.1 }}>
-        <div style={{ fontFamily: "var(--font-display)", fontSize: 14, fontWeight: 700, letterSpacing: 0.3 }}>
+      <div style={{ lineHeight: 1.1, textAlign: "left" }}>
+        <div style={{ fontFamily: "var(--font-display)", fontSize: 13, fontWeight: 700, letterSpacing: 0.2 }}>
           Deployment Orchestrator
         </div>
-        <div style={{ fontSize: 9, color: "var(--text-faint)", letterSpacing: 1.4, fontWeight: 600 }}>NETOMI DEVOPS</div>
+        <div style={{ fontSize: 10, color: "var(--text-muted)", letterSpacing: 1.2, fontWeight: 600, marginTop: 3 }}>NETOMI DEVOPS</div>
       </div>
     </div>
   );
