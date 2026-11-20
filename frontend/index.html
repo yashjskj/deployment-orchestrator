@@ -37,9 +37,37 @@
       --font-ui:      'IBM Plex Sans', sans-serif;
       --font-data:    'IBM Plex Mono', monospace;
     }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg:          #0a0e16;
+      --panel:       #0e1420;
+      --panel-raised:#121a29;
+      --rail:        #1c2436;
+      --border:      #1c2436;
+      --text:        #e8edf5;
+      --text-muted:  #6b7a92;
+      --text-faint:  #3d4a60;
+      --accent:      #4f8cff;
+      --accent-dim:  #2a4a8a;
+      --success:     #22c55e;
+      --warning:     #f5a623;
+      --danger:      #ef4444;
+      --purple:      #9b4fdf;
+      --text-disabled:#3d4a60;
+      --ink:         #4f8cff;
+      --topbar:      rgba(18,26,41,0.55);
+    }
     *{box-sizing:border-box;margin:0;padding:0}
     html,body,#root{height:100%}
     body{background:var(--bg);color:var(--text);font-family:var(--font-ui);line-height:1.45;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+    :root[data-theme="dark"] body{
+      background:
+        radial-gradient(ellipse 900px 500px at 15% -10%, rgba(79,140,255,0.10), transparent 60%),
+        radial-gradient(ellipse 700px 500px at 105% 10%, rgba(155,79,223,0.08), transparent 55%),
+        radial-gradient(ellipse 800px 600px at 50% 110%, rgba(34,197,94,0.05), transparent 60%),
+        var(--bg);
+      background-attachment:fixed;
+    }
     ::-webkit-scrollbar{width:6px;height:6px}
     ::-webkit-scrollbar-track{background:transparent}
     ::-webkit-scrollbar-thumb{background:var(--rail);border-radius:3px}
@@ -60,6 +88,10 @@
     .glass{
       background: var(--topbar);
     }
+    :root[data-theme="dark"] .glass{
+      backdrop-filter: blur(14px) saturate(140%);
+      -webkit-backdrop-filter: blur(14px) saturate(140%);
+    }
     .card-hover{ transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease, border-color .18s ease; }
     .card-hover:hover{ transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,7,22,0.12); }
 
@@ -76,6 +108,13 @@
     }
     pre{font-family:var(--font-data);white-space:pre-wrap;word-break:break-word}
   </style>
+  <script>
+    try {
+      if (localStorage.getItem("deployment-orchestrator-theme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch {}
+  </script>
 </head>
 <body>
   <div id="root"></div>
