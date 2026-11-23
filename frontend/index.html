@@ -8,13 +8,37 @@
   <link rel="icon" type="image/jpeg" href="/netomi-logo.jpeg" />
   <link rel="apple-touch-icon" href="/netomi-logo.jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Google Identity Services. Loaded here rather than injected at runtime so the sign-in
        button can render on first paint instead of after a script round trip. -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
-      /* ── Token system — same palette as the reference UI ──────────── */
+      /* ── Token system — light, console-style palette ───────────────── */
+      --bg:          #f3f4f6;
+      --panel:       #ffffff;
+      --panel-raised:#f6f6f9;
+      --rail:        #c6c6cd;
+      --border:      #dde1e6;
+      --text:        #1f2630;
+      --text-muted:  #3f4652;
+      --text-faint:  #646b76;
+      --accent:      #1f63d1;
+      --accent-dim:  #d1e4fa;
+      --success:     #2e7d32;
+      --warning:     #93501b;
+      --danger:      #d12f2f;
+      --purple:      #6d3fd6;
+      --text-disabled:#a3a9b2;
+      --ink:         #262d38;   /* primary buttons */
+      --topbar:      #ffffff;
+
+      --font-display: 'IBM Plex Sans', sans-serif;
+      --font-ui:      'IBM Plex Sans', sans-serif;
+      --font-data:    'IBM Plex Mono', monospace;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
       --bg:          #0a0e16;
       --panel:       #0e1420;
       --panel-raised:#121a29;
@@ -29,21 +53,20 @@
       --warning:     #f5a623;
       --danger:      #ef4444;
       --purple:      #9b4fdf;
-
-      --font-display: 'Space Grotesk', 'IBM Plex Sans', sans-serif;
-      --font-ui:      'IBM Plex Sans', sans-serif;
-      --font-data:    'IBM Plex Mono', monospace;
+      --text-disabled:#3d4a60;
+      --ink:         #4f8cff;
+      --topbar:      rgba(18,26,41,0.55);
     }
     *{box-sizing:border-box;margin:0;padding:0}
     html,body,#root{height:100%}
-    body{
+    body{background:var(--bg);color:var(--text);font-family:var(--font-ui);line-height:1.45;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+    :root[data-theme="dark"] body{
       background:
         radial-gradient(ellipse 900px 500px at 15% -10%, rgba(79,140,255,0.10), transparent 60%),
         radial-gradient(ellipse 700px 500px at 105% 10%, rgba(155,79,223,0.08), transparent 55%),
         radial-gradient(ellipse 800px 600px at 50% 110%, rgba(34,197,94,0.05), transparent 60%),
         var(--bg);
-      background-attachment: fixed;
-      color:var(--text);font-family:var(--font-ui);
+      background-attachment:fixed;
     }
     ::-webkit-scrollbar{width:6px;height:6px}
     ::-webkit-scrollbar-track{background:transparent}
@@ -53,7 +76,7 @@
     button{transition:transform .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease}
     button:active:not(:disabled){transform:scale(0.97)}
     input,select,textarea{transition:border-color .15s ease, box-shadow .15s ease}
-    input::placeholder,textarea::placeholder{color:var(--text-faint)}
+    input::placeholder,textarea::placeholder{color:var(--text-disabled)}
     textarea{resize:vertical;font-family:var(--font-data)}
     select option{background:var(--panel-raised);color:var(--text)}
     button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
@@ -63,12 +86,14 @@
     a:hover{text-decoration:underline}
 
     .glass{
-      background: rgba(18,26,41,0.55);
+      background: var(--topbar);
+    }
+    :root[data-theme="dark"] .glass{
       backdrop-filter: blur(14px) saturate(140%);
       -webkit-backdrop-filter: blur(14px) saturate(140%);
     }
     .card-hover{ transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease, border-color .18s ease; }
-    .card-hover:hover{ transform: translateY(-1px); box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+    .card-hover:hover{ transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,7,22,0.12); }
 
     @media (prefers-reduced-motion: reduce) {
       *{animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important;}
@@ -83,6 +108,13 @@
     }
     pre{font-family:var(--font-data);white-space:pre-wrap;word-break:break-word}
   </style>
+  <script>
+    try {
+      if (localStorage.getItem("deployment-orchestrator-theme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch {}
+  </script>
 </head>
 <body>
   <div id="root"></div>

@@ -184,7 +184,7 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
     return error ? (
       <Banner kind="error">{error}</Banner>
     ) : (
-      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 13 }}>
         <Spinner /> Loading release…
       </div>
     );
@@ -211,13 +211,13 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
             {execution.executionType === "ROLLBACK" && <Pill color="var(--warning)">Rollback</Pill>}
             {execution.environment && <Pill color="var(--accent)">{execution.environment}</Pill>}
           </div>
-          <Mono style={{ color: "var(--text-faint)", fontSize: 10.5 }}>
+          <Mono style={{ color: "var(--text-faint)", fontSize: 11.5 }}>
             {execution.id} · flow v{execution.flowVersion} · attempt {execution.attempt} · triggered by{" "}
             {execution.triggeredBy}
             {execution.approvedBy ? ` · approved by ${execution.approvedBy}` : ""}
           </Mono>
           {execution.parentExecutionId && (
-            <div style={{ fontSize: 10.5, marginTop: 6 }}>
+            <div style={{ fontSize: 11.5, marginTop: 6 }}>
               Undoing{" "}
               <a
                 href="#"
@@ -274,7 +274,7 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: 240 }}>
               <div
-                style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}
+                style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}
               >
                 COMMENT (RECORDED WITH THE DECISION)
               </div>
@@ -328,14 +328,14 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
 
       {execution.metadata && Object.keys(execution.metadata).length > 0 && (
         <Card style={{ marginBottom: 18 }}>
-          <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 10 }}>
+          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 10 }}>
             RUN VALUES
           </div>
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
             {Object.entries(execution.metadata).map(([key, value]) => (
               <div key={key}>
-                <Mono style={{ color: "var(--text-faint)", fontSize: 9.5 }}>{key}</Mono>
-                <div style={{ fontFamily: "var(--font-data)", fontSize: 11.5 }}>{value || "—"}</div>
+                <Mono style={{ color: "var(--text-faint)", fontSize: 10.5 }}>{key}</Mono>
+                <div style={{ fontFamily: "var(--font-data)", fontSize: 12.5 }}>{value || "—"}</div>
               </div>
             ))}
           </div>
@@ -395,12 +395,12 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
               gap: 10,
             }}
           >
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.4, color: "var(--text-muted)" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1.4, color: "var(--text-muted)" }}>
               EXECUTION LOG
             </div>
             {execution.status === "RUNNING" && <Spinner />}
             <div style={{ flex: 1 }} />
-            <Mono style={{ color: "var(--text-faint)", fontSize: 9.5 }}>{execution.logs?.length || 0} lines</Mono>
+            <Mono style={{ color: "var(--text-faint)", fontSize: 10.5 }}>{execution.logs?.length || 0} lines</Mono>
           </div>
 
           <div
@@ -412,7 +412,7 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
             style={{ maxHeight: "62vh", overflow: "auto", padding: "12px 16px", background: "var(--bg)" }}
           >
             {(execution.logs || []).length === 0 ? (
-              <div style={{ fontSize: 11, color: "var(--text-faint)" }}>Nothing logged yet.</div>
+              <div style={{ fontSize: 12, color: "var(--text-faint)" }}>Nothing logged yet.</div>
             ) : (
               (execution.logs || []).map((line) => (
                 <div
@@ -421,7 +421,7 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
                     display: "flex",
                     gap: 10,
                     fontFamily: "var(--font-data)",
-                    fontSize: 10.5,
+                    fontSize: 11.5,
                     lineHeight: 1.75,
                     color: LOG_COLORS[line.level] || "var(--text-muted)",
                   }}
@@ -436,13 +436,13 @@ export default function ExecutionDetail({ executionId, user, onNavigate }) {
           {execution.approvals?.length > 0 && (
             <div style={{ borderTop: "1px solid var(--border)", padding: "12px 16px" }}>
               <div
-                style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 10 }}
+                style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 10 }}
               >
                 DECISION TRAIL
               </div>
               <div style={{ display: "grid", gap: 7 }}>
                 {execution.approvals.map((approval) => (
-                  <div key={approval.id} style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.6 }}>
+                  <div key={approval.id} style={{ fontSize: 11.5, color: "var(--text-muted)", lineHeight: 1.6 }}>
                     <Pill color="var(--text-muted)" style={{ marginRight: 8 }}>
                       {approval.action}
                     </Pill>
@@ -501,23 +501,23 @@ function NodeRow({
         onClick={onToggle}
         style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", cursor: "pointer" }}
       >
-        <span style={{ color: "var(--text-muted)", fontSize: 10 }}>{expanded ? "▾" : "▸"}</span>
+        <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{expanded ? "▾" : "▸"}</span>
         <div
           className={node.status === "RUNNING" ? "running" : undefined}
           style={{ width: 7, height: 7, borderRadius: "50%", background: color, flexShrink: 0 }}
         />
-        <span style={{ fontSize: 12 }}>{nodeTypeIcon(node.nodeType)}</span>
+        <span style={{ fontSize: 13 }}>{nodeTypeIcon(node.nodeType)}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
             {node.nodeName || node.nodeId}
           </div>
-          <Mono style={{ color: "var(--text-faint)", fontSize: 9.5 }}>
+          <Mono style={{ color: "var(--text-faint)", fontSize: 10.5 }}>
             {node.groupName} · {node.nodeType}
             {node.attempt > 1 ? ` · attempt ${node.attempt}` : ""}
           </Mono>
         </div>
         {node.durationMs != null && (
-          <Mono style={{ color: "var(--text-faint)", fontSize: 10 }}>{formatDuration(node.durationMs)}</Mono>
+          <Mono style={{ color: "var(--text-faint)", fontSize: 11 }}>{formatDuration(node.durationMs)}</Mono>
         )}
 
         {!editing && repairable && (
@@ -567,7 +567,7 @@ function NodeRow({
               dbEngines={refData.dbEngines}
             />
           ) : (
-            <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 12 }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 13 }}>
               <Spinner /> Loading job and host lists…
             </div>
           )}
@@ -593,7 +593,7 @@ function NodeRow({
           )}
 
           {node.externalRef && (
-            <div style={{ fontSize: 10.5 }}>
+            <div style={{ fontSize: 11.5 }}>
               <span style={{ color: "var(--text-faint)" }}>Target: </span>
               {node.externalRef.startsWith("http") ? (
                 <a href={node.externalRef} target="_blank" rel="noreferrer">
@@ -609,12 +609,12 @@ function NodeRow({
           {node.response && <Block label="Response" content={node.response} />}
 
           {!node.request && !node.response && !node.errorMessage && (
-            <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
+            <div style={{ fontSize: 12, color: "var(--text-faint)" }}>
               {node.status === "PENDING" ? "Not run yet." : "Nothing captured for this node."}
             </div>
           )}
 
-          <Mono style={{ color: "var(--text-faint)", fontSize: 9.5 }}>
+          <Mono style={{ color: "var(--text-faint)", fontSize: 10.5 }}>
             {node.startedAt ? `started ${formatTime(node.startedAt)}` : ""}
             {node.finishedAt ? ` · finished ${formatTime(node.finishedAt)}` : ""}
           </Mono>
@@ -627,7 +627,7 @@ function NodeRow({
 function Block({ label, content }) {
   return (
     <div>
-      <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}>
         {label.toUpperCase()}
       </div>
       <pre
@@ -637,7 +637,7 @@ function Block({ label, content }) {
           border: "1px solid var(--rail)",
           borderRadius: 6,
           padding: 12,
-          fontSize: 10.5,
+          fontSize: 11.5,
           lineHeight: 1.65,
           color: "var(--text)",
           maxHeight: 320,

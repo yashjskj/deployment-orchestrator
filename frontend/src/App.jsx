@@ -27,6 +27,13 @@ import JenkinsTokenDialog from "./components/JenkinsTokenDialog.jsx";
  * the server's reason, so the user can fix it and press the same button again.
  */
 export default function App() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem("deployment-orchestrator-theme") === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
   const [route, setRoute] = useState(readHash);
@@ -92,6 +99,15 @@ export default function App() {
     setRoute(next);
   }, []);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem("deployment-orchestrator-theme", theme);
+    } catch {
+      // Theme still works for this session when browser storage is unavailable.
+    }
+  }, [theme]);
+
   if (checking) return null;
 
   if (!user) {
@@ -124,6 +140,8 @@ export default function App() {
       view={view}
       onNavigate={navigate}
       onSignOut={() => signOut()}
+      theme={theme}
+      onToggleTheme={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
       jenkinsStatus={jenkinsStatus}
       onOpenJenkinsToken={() => setJenkinsDialog({ prompt: null })}
     >

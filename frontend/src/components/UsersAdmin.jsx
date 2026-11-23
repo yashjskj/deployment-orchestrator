@@ -84,7 +84,7 @@ export default function UsersAdmin({ user }) {
 
   if (!users && !error) {
     return (
-      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 13 }}>
         <Spinner /> Loading access list…
       </div>
     );
@@ -113,7 +113,7 @@ export default function UsersAdmin({ user }) {
       )}
 
       <Card style={{ marginBottom: 20 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 14 }}>Grant access</div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 14 }}>Grant access</div>
         <div style={{ display: "grid", gridTemplateColumns: "2fr 1.5fr 1.4fr auto", gap: 12, alignItems: "end" }}>
           <Field label="Google email">
             <Input value={draft.email} onChange={(value) => setDraft({ ...draft, email: value })} placeholder="name@netomi.com" />
@@ -141,11 +141,11 @@ export default function UsersAdmin({ user }) {
             <Card key={row.id} style={{ display: "flex", alignItems: "center", gap: 16, padding: 15 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <span style={{ fontSize: 12.5, fontWeight: 600 }}>{row.name || row.email}</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 600 }}>{row.name || row.email}</span>
                   {isSelf && <Pill color="var(--accent)">You</Pill>}
                   {!row.enabled && <Pill color="var(--danger)">Disabled</Pill>}
                 </div>
-                <Mono style={{ color: "var(--text-faint)", fontSize: 10 }}>
+                <Mono style={{ color: "var(--text-faint)", fontSize: 11 }}>
                   {row.email} · last signed in {row.lastLoginAt ? formatTime(row.lastLoginAt) : "never"}
                 </Mono>
               </div>
@@ -179,7 +179,7 @@ export default function UsersAdmin({ user }) {
       </div>
 
       <Card style={{ marginTop: 20 }}>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.8 }}>
+        <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.8 }}>
           {ROLES.map((role) => (
             <div key={role.id}>
               <strong style={{ color: "var(--text)" }}>{role.label}</strong> — {role.hint}

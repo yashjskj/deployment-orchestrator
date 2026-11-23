@@ -70,7 +70,7 @@ export default function Login({ onSignedIn }) {
           <Logo size={30} />
         </div>
 
-        <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7, marginBottom: 24 }}>
+        <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.7, marginBottom: 24 }}>
           Sign in with your Netomi Google account. Access is granted per account by a release
           manager, so a valid Google login on its own is not enough.
         </div>
@@ -84,7 +84,7 @@ export default function Login({ onSignedIn }) {
         )}
 
         {!config && !error && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-muted)", fontSize: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-muted)", fontSize: 13 }}>
             <Spinner /> Loading sign-in…
           </div>
         )}
@@ -98,7 +98,7 @@ export default function Login({ onSignedIn }) {
 
         <div style={{ display: "flex", justifyContent: "center", minHeight: 44 }}>
           {busy ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-muted)", fontSize: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-muted)", fontSize: 13 }}>
               <Spinner /> Signing in…
             </div>
           ) : (
@@ -107,7 +107,7 @@ export default function Login({ onSignedIn }) {
         </div>
 
         {config?.allowedDomains?.length > 0 && (
-          <div style={{ marginTop: 22, fontSize: 10, color: "var(--text-faint)", textAlign: "center" }}>
+          <div style={{ marginTop: 22, fontSize: 11, color: "var(--text-faint)", textAlign: "center" }}>
             Restricted to {config.allowedDomains.join(", ")}
           </div>
         )}

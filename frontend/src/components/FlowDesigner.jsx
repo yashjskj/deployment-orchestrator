@@ -203,7 +203,7 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
 
   if (loading) {
     return (
-      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 13 }}>
         <Spinner /> Loading designer…
       </div>
     );
@@ -266,9 +266,9 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
 
       {showVersions && (
         <Card style={{ marginBottom: 18 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 12 }}>Definition history</div>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Definition history</div>
           {versions.length === 0 ? (
-            <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
+            <div style={{ fontSize: 12, color: "var(--text-faint)" }}>
               No earlier versions yet — history starts at the first edit after creation.
             </div>
           ) : (
@@ -283,7 +283,7 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
                     padding: "8px 10px",
                     border: "1px solid var(--rail)",
                     borderRadius: 6,
-                    fontSize: 11,
+                    fontSize: 12,
                   }}
                 >
                   <Pill color="var(--accent)">v{version.version}</Pill>
@@ -456,7 +456,7 @@ function StageSection({
       </div>
 
       {groups.length === 0 ? (
-        <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 12 }}>
+        <div style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 12 }}>
           Nothing in this stage. {readOnly ? "" : "Add a group to start."}
         </div>
       ) : (
@@ -562,10 +562,10 @@ function MetadataEditor({ metadata, onChange, readOnly }) {
 
   return (
     <div>
-      <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 8 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 8 }}>
         PLACEHOLDER DEFAULTS
       </div>
-      <div style={{ fontSize: 10.5, color: "var(--text-faint)", marginBottom: 10, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 11.5, color: "var(--text-faint)", marginBottom: 10, lineHeight: 1.6 }}>
         Referenced as <Mono>{"${KEY}"}</Mono> in build parameters, queries and curl commands. A
         release manager can override any of these when triggering a run.
       </div>
@@ -659,7 +659,7 @@ function GroupNameField({ group, stage, namingContext, readOnly, onChange, onAut
       {(naming || group.autoNamed) && (
         <span
           title={naming ? "Generating a name from this group's nodes…" : "Named by AI from this group's nodes — type to replace it"}
-          style={{ fontSize: 12, opacity: naming ? 0.5 : 1 }}
+          style={{ fontSize: 13, opacity: naming ? 0.5 : 1 }}
         >
           ✨
         </span>

@@ -120,23 +120,23 @@ export default function NodeEditor({
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px" }}>
         <button
           onClick={() => setOpen(!open)}
-          style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 11 }}
+          style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 12 }}
         >
           {open ? "▾" : "▸"}
         </button>
         <span style={{ fontSize: 13 }}>{nodeTypeIcon(node.type)}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
             {node.name || (
               <span style={{ color: "var(--text-faint)" }}>{naming ? "✨ Naming…" : "Unnamed node"}</span>
             )}
             {node.name && node.autoNamed && (
-              <span title="Named by AI from the node's details" style={{ marginLeft: 6, fontSize: 10 }}>
+              <span title="Named by AI from the node's details" style={{ marginLeft: 6, fontSize: 11 }}>
                 ✨
               </span>
             )}
           </div>
-          <Mono style={{ color: "var(--text-faint)", fontSize: 10 }}>
+          <Mono style={{ color: "var(--text-faint)", fontSize: 11 }}>
             {node.type === "JENKINS_JOB" && (jobName || "no job selected")}
             {node.type === "DB_QUERY" && `${node.dbQuery?.engine || "?"} · ${node.dbQuery?.host || "no host"}`}
             {node.type === "CURL" && (node.curl?.command?.slice(0, 60) || "no command")}
@@ -229,7 +229,7 @@ export default function NodeEditor({
                     borderRadius: 6,
                     color: "var(--text)",
                     fontFamily: "var(--font-data)",
-                    fontSize: 12,
+                    fontSize: 13,
                     padding: "8px 10px",
                     outline: "none",
                   }}
@@ -237,17 +237,17 @@ export default function NodeEditor({
               </Field>
 
               {jobName && params === undefined && (
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Loading build parameters…</div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Loading build parameters…</div>
               )}
               {jobName && params?.length === 0 && (
-                <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
+                <div style={{ fontSize: 12, color: "var(--text-faint)" }}>
                   This job declares no build parameters — it will be triggered as a plain build.
                 </div>
               )}
 
               {params?.length > 0 && (
                 <div style={{ display: "grid", gap: 10 }}>
-                  <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)" }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)" }}>
                     BUILD PARAMETERS
                   </div>
                   {params.map((parameter) => (
@@ -269,7 +269,7 @@ export default function NodeEditor({
               )}
 
               {orphanValues.length > 0 && (
-                <div style={{ fontSize: 10.5, color: "var(--warning)", lineHeight: 1.6 }}>
+                <div style={{ fontSize: 11.5, color: "var(--warning)", lineHeight: 1.6 }}>
                   This flow sets {orphanValues.join(", ")}, which the job no longer declares. Usually
                   a renamed parameter — the values are still sent, so remove them if they are stale.
                 </div>
@@ -323,7 +323,7 @@ export default function NodeEditor({
           )}
 
           {node.type === "MANUAL_GATE" && (
-            <div style={{ fontSize: 11, color: "var(--text-muted)", lineHeight: 1.7 }}>
+            <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.7 }}>
               The release stops here and waits. A release manager resumes it from the run view — use
               this for a smoke test or a business sign-off in the middle of a stage.
             </div>
@@ -368,7 +368,7 @@ export default function NodeEditor({
               {node.rollback ? (
                 <div style={{ display: "grid", gap: 10 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--warning)" }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--warning)" }}>
                       ROLLBACK ACTION
                     </div>
                     {!readOnly && (
@@ -377,7 +377,7 @@ export default function NodeEditor({
                       </Btn>
                     )}
                   </div>
-                  <div style={{ fontSize: 10.5, color: "var(--text-faint)", lineHeight: 1.6 }}>
+                  <div style={{ fontSize: 11.5, color: "var(--text-faint)", lineHeight: 1.6 }}>
                     Runs only if this node succeeded and the release is rolled back. Rollbacks execute
                     in reverse order of the original run.
                   </div>
@@ -506,11 +506,11 @@ function MultiSelectInput({ parameter, choices, value, onChange, readOnly, hint 
   // Not a <Field>: that is a <label>, and a label wrapping several checkboxes misroutes clicks.
   return (
     <div>
-      <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}>
         {parameter.name.toUpperCase()}
       </div>
       {choices.length === 0 && offPicklist.length === 0 ? (
-        <div style={{ fontSize: 11, color: "var(--text-faint)" }}>
+        <div style={{ fontSize: 12, color: "var(--text-faint)" }}>
           No choices yet — pick {(parameter.referencedParameters || []).join(", ") || "the parameters above"} first.
         </div>
       ) : (
@@ -518,7 +518,7 @@ function MultiSelectInput({ parameter, choices, value, onChange, readOnly, hint 
           {[...choices, ...offPicklist].map((choice) => (
             <label
               key={choice}
-              style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontFamily: "var(--font-data)" }}
+              style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontFamily: "var(--font-data)" }}
             >
               <input
                 type="checkbox"
@@ -534,7 +534,7 @@ function MultiSelectInput({ parameter, choices, value, onChange, readOnly, hint 
           ))}
         </div>
       )}
-      {hint && <div style={{ fontSize: 10, color: "var(--text-faint)", marginTop: 5, lineHeight: 1.5 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 5, lineHeight: 1.5 }}>{hint}</div>}
     </div>
   );
 }
@@ -596,7 +596,7 @@ function DbQueryFields({ node, setDb, readOnly, dbEngines }) {
       />
 
       {dbEngines && dbEngines.credentialsConfigured === false && (
-        <div style={{ fontSize: 10.5, color: "var(--warning)", lineHeight: 1.6 }}>
+        <div style={{ fontSize: 11.5, color: "var(--warning)", lineHeight: 1.6 }}>
           No shared database credential is configured on the server
           (<code>orchestrator.db.username</code>), so query nodes will fail at run time.
         </div>

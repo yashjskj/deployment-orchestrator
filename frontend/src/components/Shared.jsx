@@ -6,11 +6,11 @@ import { useEffect } from "react";
 
 export function Btn({ children, onClick, kind = "default", disabled, small, title, style }) {
   const palette = {
-    default: { bg: "transparent", border: "var(--rail)", color: "var(--text)" },
-    primary: { bg: "var(--accent)", border: "var(--accent)", color: "#06101f" },
-    success: { bg: "rgba(34,197,94,0.12)", border: "rgba(34,197,94,0.5)", color: "var(--success)" },
-    danger: { bg: "rgba(239,68,68,0.10)", border: "rgba(239,68,68,0.45)", color: "var(--danger)" },
-    warning: { bg: "rgba(245,166,35,0.10)", border: "rgba(245,166,35,0.45)", color: "var(--warning)" },
+    default: { bg: "var(--panel)", border: "var(--rail)", color: "var(--text)" },
+    primary: { bg: "var(--ink)", border: "var(--ink)", color: "#ffffff" },
+    success: tinted("var(--success)"),
+    danger: tinted("var(--danger)"),
+    warning: tinted("var(--warning)"),
     ghost: { bg: "transparent", border: "transparent", color: "var(--text-muted)" },
   }[kind];
 
@@ -20,12 +20,12 @@ export function Btn({ children, onClick, kind = "default", disabled, small, titl
       disabled={disabled}
       title={title}
       style={{
-        background: disabled ? "transparent" : palette.bg,
-        border: `1px solid ${disabled ? "var(--rail)" : palette.border}`,
-        color: disabled ? "var(--text-faint)" : palette.color,
+        background: disabled ? "var(--panel)" : palette.bg,
+        border: `1px solid ${disabled ? "var(--border)" : palette.border}`,
+        color: disabled ? "var(--text-disabled)" : palette.color,
         borderRadius: 6,
         padding: small ? "5px 10px" : "8px 16px",
-        fontSize: small ? 11 : 12,
+        fontSize: small ? 12 : 13,
         fontWeight: 600,
         letterSpacing: 0.2,
         cursor: disabled ? "not-allowed" : "pointer",
@@ -38,14 +38,23 @@ export function Btn({ children, onClick, kind = "default", disabled, small, titl
   );
 }
 
+/** Light fill and mid-strength border in the button's own colour, over the panel background. */
+function tinted(color) {
+  return {
+    bg: `color-mix(in srgb, ${color} 8%, var(--panel))`,
+    border: `color-mix(in srgb, ${color} 58%, var(--panel))`,
+    color,
+  };
+}
+
 export function Field({ label, hint, children, style }) {
   return (
     <label style={{ display: "block", ...style }}>
-      <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)", marginBottom: 6 }}>
         {label?.toUpperCase()}
       </div>
       {children}
-      {hint && <div style={{ fontSize: 10, color: "var(--text-faint)", marginTop: 5, lineHeight: 1.5 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 5, lineHeight: 1.5 }}>{hint}</div>}
     </label>
   );
 }
@@ -56,7 +65,7 @@ const inputStyle = {
   border: "1px solid var(--rail)",
   borderRadius: 6,
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: 13,
   padding: "8px 10px",
   outline: "none",
 };
@@ -116,7 +125,7 @@ export function Toggle({ checked, onChange, label, disabled }) {
         display: "flex",
         alignItems: "center",
         gap: 8,
-        fontSize: 11,
+        fontSize: 12,
         color: disabled ? "var(--text-faint)" : "var(--text-muted)",
         cursor: disabled ? "not-allowed" : "pointer",
       }}
@@ -141,8 +150,8 @@ export function Card({ children, style, hover, onClick }) {
       style={{
         background: "var(--panel)",
         border: "1px solid var(--border)",
-        borderRadius: 10,
-        padding: 18,
+        borderRadius: 6,
+        padding: 16,
         cursor: onClick ? "pointer" : "default",
         ...style,
       }}
@@ -168,7 +177,7 @@ export function Modal({ children, onClose, width = 520, style }) {
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(3,6,12,0.72)",
+        background: "rgba(15,20,26,0.45)",
         display: "grid",
         placeItems: "center",
         zIndex: 50,
@@ -191,7 +200,7 @@ export function Pill({ children, color = "var(--text-muted)", style }) {
   return (
     <span
       style={{
-        fontSize: 9,
+        fontSize: 10,
         fontWeight: 700,
         letterSpacing: 0.6,
         textTransform: "uppercase",
@@ -199,7 +208,7 @@ export function Pill({ children, color = "var(--text-muted)", style }) {
         background: "color-mix(in srgb, currentColor 12%, transparent)",
         border: "1px solid color-mix(in srgb, currentColor 40%, transparent)",
         borderRadius: 20,
-        padding: "3px 10px",
+        padding: "2px 9px",
         whiteSpace: "nowrap",
         ...style,
       }}
@@ -216,7 +225,7 @@ export function SectionTitle({ title, desc, right }) {
         <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 700, letterSpacing: 0.2 }}>
           {title}
         </div>
-        {desc && <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 5, lineHeight: 1.6 }}>{desc}</div>}
+        {desc && <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 5, lineHeight: 1.6 }}>{desc}</div>}
       </div>
       {right}
     </div>
@@ -238,7 +247,7 @@ export function Banner({ kind = "info", children, onDismiss }) {
         background: "color-mix(in srgb, " + color + " 10%, transparent)",
         border: "1px solid color-mix(in srgb, " + color + " 40%, transparent)",
         color,
-        fontSize: 11.5,
+        fontSize: 12.5,
         lineHeight: 1.65,
         whiteSpace: "pre-wrap",
       }}
@@ -263,7 +272,7 @@ export function Empty({ children }) {
         padding: "48px 24px",
         textAlign: "center",
         color: "var(--text-faint)",
-        fontSize: 12,
+        fontSize: 13,
         border: "1px dashed var(--rail)",
         borderRadius: 10,
         lineHeight: 1.7,
@@ -279,5 +288,5 @@ export function Spinner() {
 }
 
 export function Mono({ children, style }) {
-  return <span style={{ fontFamily: "var(--font-data)", fontSize: 11, ...style }}>{children}</span>;
+  return <span style={{ fontFamily: "var(--font-data)", fontSize: 12, ...style }}>{children}</span>;
 }

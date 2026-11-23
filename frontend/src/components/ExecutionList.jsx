@@ -37,7 +37,7 @@ export default function ExecutionList({ flowId, onNavigate }) {
 
   if (!executions && !error) {
     return (
-      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 13 }}>
         <Spinner /> Loading releases…
       </div>
     );
@@ -85,12 +85,12 @@ export default function ExecutionList({ flowId, onNavigate }) {
 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 5 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 600 }}>{execution.flowName}</span>
+                    <span style={{ fontSize: 13.5, fontWeight: 600 }}>{execution.flowName}</span>
                     {execution.executionType === "ROLLBACK" && <Pill color="var(--warning)">Rollback</Pill>}
                     {execution.environment && <Pill color="var(--accent)">{execution.environment}</Pill>}
                     {execution.attempt > 1 && <Pill color="var(--text-muted)">Attempt {execution.attempt}</Pill>}
                   </div>
-                  <Mono style={{ color: "var(--text-faint)", fontSize: 10 }}>
+                  <Mono style={{ color: "var(--text-faint)", fontSize: 11 }}>
                     {execution.id} · triggered by {execution.triggeredBy} · {formatTime(execution.createdAt)}
                   </Mono>
                 </div>
@@ -106,7 +106,7 @@ export default function ExecutionList({ flowId, onNavigate }) {
                       }}
                     />
                   </div>
-                  <Mono style={{ color: "var(--text-faint)", fontSize: 9.5 }}>
+                  <Mono style={{ color: "var(--text-faint)", fontSize: 10.5 }}>
                     {execution.nodeCompleted}/{execution.nodeTotal} nodes
                     {execution.nodeFailed > 0 ? ` · ${execution.nodeFailed} failed` : ""}
                   </Mono>

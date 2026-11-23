@@ -35,7 +35,7 @@ export default function FlowList({ user, onNavigate }) {
 
   if (!flows && !error) {
     return (
-      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", fontSize: 13 }}>
         <Spinner /> Loading release flows…
       </div>
     );
@@ -89,9 +89,9 @@ export default function FlowList({ user, onNavigate }) {
                   {flow.environment && <Pill color="var(--accent)">{flow.environment}</Pill>}
                 </div>
                 {flow.description && (
-                  <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginBottom: 6 }}>{flow.description}</div>
+                  <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginBottom: 6 }}>{flow.description}</div>
                 )}
-                <Mono style={{ color: "var(--text-faint)", fontSize: 10 }}>
+                <Mono style={{ color: "var(--text-faint)", fontSize: 11 }}>
                   v{flow.version} · {flow.nodeCount} node{flow.nodeCount === 1 ? "" : "s"} · updated{" "}
                   {formatTime(flow.updatedAt)}
                   {flow.updatedBy ? ` by ${flow.updatedBy}` : ""}
@@ -203,7 +203,7 @@ function CloneDialog({ flow, existingNames, onClose, onCloned }) {
       <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
         Clone {flow.name}
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
         Copies version {flow.version} ({flow.nodeCount} node{flow.nodeCount === 1 ? "" : "s"}) into a new DRAFT
         flow and opens it in the designer.
       </div>
@@ -283,7 +283,7 @@ function TriggerDialog({ flow, onClose, onTriggered }) {
       <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
         Trigger {flow.name}
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 18, lineHeight: 1.6 }}>
         Version {flow.version} will be snapshotted onto this run, so later edits to the flow cannot
         change what it does.
       </div>
@@ -298,7 +298,7 @@ function TriggerDialog({ flow, onClose, onTriggered }) {
 
       {defaults && Object.keys(defaults).length > 0 && (
         <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
-          <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)" }}>
+          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.6, color: "var(--text-muted)" }}>
             PLACEHOLDER VALUES FOR THIS RUN
           </div>
           {Object.keys(defaults).map((key) => (
@@ -317,7 +317,7 @@ function TriggerDialog({ flow, onClose, onTriggered }) {
         <Textarea rows={2} value={comment} onChange={setComment} placeholder="Ticket, reason, anything worth recording" />
       </Field>
 
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-muted)" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--text-muted)" }}>
         <input
           type="checkbox"
           checked={autoApprove}
