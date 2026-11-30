@@ -14,6 +14,7 @@ import org.apache.hc.core5.util.Timeout;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -60,6 +61,7 @@ public class WebConfig implements WebMvcConfigurer {
     }
 
     @Bean
+    @Primary
     public RestTemplate restTemplate() throws Exception {
         SSLContext sslContext = SSLContextBuilder.create()
                 .loadTrustMaterial((X509Certificate[] chain, String authType) -> true)
@@ -91,5 +93,11 @@ public class WebConfig implements WebMvcConfigurer {
         HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
         factory.setConnectionRequestTimeout(Duration.ofSeconds(12));
         return new RestTemplate(factory);
+    }
+
+    /** Jira carries a secret API token, so it uses the platform trust store and normal hostname checks. */
+    @Bean("jiraRestTemplate")
+    public RestTemplate jiraRestTemplate() {
+        return new RestTemplate();
     }
 }

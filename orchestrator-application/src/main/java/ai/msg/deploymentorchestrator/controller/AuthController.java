@@ -42,7 +42,8 @@ public class AuthController {
     public Map<String, Object> config() {
         return Map.of(
                 "googleClientId", authConfig.getGoogleClientId(),
-                "allowedDomains", authConfig.getAllowedDomains());
+                "allowedDomains", authConfig.getAllowedDomains(),
+                "localUserEmail", authConfig.getLocalUserEmail());
     }
 
     @PostMapping("/google")

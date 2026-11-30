@@ -54,6 +54,13 @@ services:
 
       ORCHESTRATOR_GITHUB_TOKEN: ${GITHUB_TOKEN:-}
 
+      # Jira API credentials stay in the backend container and are supplied through the local
+      # .env file (which is gitignored). The application uses these for CMR lookups.
+      ORCHESTRATOR_JIRA_BASE_URL: ${JIRA_BASE_URL:-https://pomsgai.atlassian.net}
+      ORCHESTRATOR_JIRA_EMAIL: ${JIRA_EMAIL:-}
+      ORCHESTRATOR_JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+      ORCHESTRATOR_JIRA_DEPLOYMENT_STEPS_FIELD: ${JIRA_DEPLOYMENT_STEPS_FIELD:-customfield_11071}
+
       ORCHESTRATOR_AI_GATEWAY_URL: ${AI_GATEWAY_URL:-http://llm-gw-qa.internal.netomi.com/openai-api/v1/responses}
 
       ORCHESTRATOR_DB_USERNAME: ${QUERY_DB_USERNAME:-}
@@ -66,6 +73,7 @@ services:
       ORCHESTRATOR_DB_ENGINES_POSTGRES_HOSTS: ${POSTGRES_HOSTS:-}
 
       ORCHESTRATOR_AUTH_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      ORCHESTRATOR_AUTH_LOCAL_USER_EMAIL: ${LOCAL_USER_EMAIL:-${JIRA_EMAIL:-local@localhost}}
       ORCHESTRATOR_AUTH_JWT_SECRET: ${JWT_SECRET:-}
       ORCHESTRATOR_AUTH_JENKINS_TOKEN_KEY: ${JENKINS_TOKEN_KEY:-}
       ORCHESTRATOR_AUTH_ALLOWED_DOMAINS: ${ALLOWED_DOMAINS:-netomi.com}

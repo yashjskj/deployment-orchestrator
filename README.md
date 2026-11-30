@@ -398,11 +398,21 @@ cp .env.example .env                          # fill in GOOGLE_CLIENT_ID, JWT_SE
 docker compose up --build
 ```
 
+For CMR build lookup, add `JIRA_BASE_URL=https://pomsgai.atlassian.net`, your Atlassian login
+`JIRA_EMAIL`, and `JIRA_API_TOKEN` to `.env`. In a flow's designer, enter a CMR key and choose
+**Load Jenkins builds**. Matching Jenkins nodes get the build number from the CMR's **Deployment
+Steps** field (and their CMR parameter when present); save the flow to persist the values. A job
+must expose one build-number parameter in Jenkins for its number to be filled automatically.
+
 | Service | Address | Notes |
 |---|---|---|
 | `mysql` | `localhost:3306` | schema auto-applied from `sql/schema.sql` on a fresh volume |
 | `backend` | `localhost:7432` | health at `/actuator/health` |
 | `frontend` | `localhost:3000` | production bundle, `BACKEND_URL=http://backend:7432` |
+
+For the local no-login dashboard, Compose uses `JIRA_EMAIL` as the user identity (and Jenkins
+username) unless `LOCAL_USER_EMAIL` is set. Set `LOCAL_USER_EMAIL` to the exact Jenkins login ID if
+it differs from the Jira email, then restart the local stack and save that account's Jenkins token.
 
 Compose overrides the backend's `BASE_IMAGE` with a public `eclipse-temurin:23-jdk-alpine` so it
 works without ECR access; Jenkins builds use the private base baked into the `Dockerfile`.

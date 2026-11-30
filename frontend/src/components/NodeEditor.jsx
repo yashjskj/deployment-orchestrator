@@ -268,6 +268,15 @@ export default function NodeEditor({
                 </div>
               )}
 
+              {/datamanager|data-manager/i.test(jobName) && explicitValues.Branch && !declaredNames.has("Branch") && (
+                <Field
+                  label="Branch (CMR default)"
+                  hint="CMR auto-fills master for DataManager. This Jenkins job does not currently declare Branch in its parameter metadata."
+                >
+                  <Input value={explicitValues.Branch} disabled mono />
+                </Field>
+              )}
+
               {orphanValues.length > 0 && (
                 <div style={{ fontSize: 11.5, color: "var(--warning)", lineHeight: 1.6 }}>
                   This flow sets {orphanValues.join(", ")}, which the job no longer declares. Usually
