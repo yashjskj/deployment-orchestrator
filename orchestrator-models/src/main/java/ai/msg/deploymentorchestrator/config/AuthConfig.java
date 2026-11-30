@@ -25,6 +25,10 @@ public class AuthConfig implements Serializable {
     @Value("${orchestrator.auth.google.client-id:}")
     private String googleClientId;
 
+    /** Identity used by the local no-login dashboard; set it to the matching Jenkins username. */
+    @Value("${orchestrator.auth.local-user-email:local@localhost}")
+    private String localUserEmail;
+
     /** HS256 signing key. Must be at least 32 bytes; supply a real one from config. */
     @Value("${orchestrator.auth.jwt.secret:}")
     private String jwtSecret;

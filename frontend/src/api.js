@@ -1,23 +1,4 @@
-// Every backend call goes through here, so the bearer token, the error shape and the 401
-// behaviour are decided in one place instead of at ~30 fetch sites.
-
-const TOKEN_KEY = "deploymentOrchestrator.token";
-
-export function storedToken() {
-  return localStorage.getItem(TOKEN_KEY) || "";
-}
-
-export function storeToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
-}
-
-// Set by App so an expired or revoked token drops straight back to the login screen rather than
-// leaving the UI showing stale data behind a wall of failed requests.
-let onUnauthorized = () => {};
-export function setUnauthorizedHandler(handler) {
-  onUnauthorized = handler || (() => {});
-}
+// Every backend call goes through here, so the error shape is consistent across the UI.
 
 // Set by App so any call that fails for want of a usable Jenkins token opens the token dialog,
 // wherever in the UI it was made. `quiet` requests (background reference-data loads) skip it, so
@@ -37,8 +18,6 @@ export class ApiError extends Error {
 
 async function request(method, path, body, { quiet = false } = {}) {
   const headers = {};
-  const token = storedToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   let response;
@@ -50,11 +29,6 @@ async function request(method, path, body, { quiet = false } = {}) {
     });
   } catch (networkError) {
     throw new ApiError(0, `Cannot reach the orchestrator API (${networkError.message})`);
-  }
-
-  if (response.status === 401) {
-    onUnauthorized();
-    throw new ApiError(401, "Your session expired — sign in again");
   }
 
   const text = await response.text();
@@ -81,9 +55,6 @@ async function request(method, path, body, { quiet = false } = {}) {
 
 export const api = {
   authConfig: () => request("GET", "/api/auth/config"),
-  loginWithGoogle: (idToken) => request("POST", "/api/auth/google", { idToken }),
-  me: () => request("GET", "/api/auth/me"),
-
   flows: () => request("GET", "/api/flows"),
   flow: (id) => request("GET", `/api/flows/${id}`),
   createFlow: (payload) => request("POST", "/api/flows", payload),
@@ -107,6 +78,7 @@ export const api = {
   refreshJenkinsJobs: () => request("POST", "/api/jenkins/jobs/refresh"),
   jobParameters: (job) => request("GET", `/api/jenkins/job-parameters?job=${encodeURIComponent(job)}`),
   jobChoices: (job, values) => request("POST", "/api/jenkins/job-parameters/choices", { job, values }),
+  cmrBuilds: (cmrNumber) => request("POST", "/api/jira/cmr-builds", { cmrNumber }),
   jenkinsToken: () => request("GET", "/api/jenkins/token"),
   saveJenkinsToken: (token) => request("PUT", "/api/jenkins/token", { token }),
   deleteJenkinsToken: () => request("DELETE", "/api/jenkins/token"),

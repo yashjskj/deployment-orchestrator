@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, setJenkinsTokenHandler, setUnauthorizedHandler, storeToken, storedToken } from "./api.js";
+import { api, setJenkinsTokenHandler } from "./api.js";
 import { Banner } from "./components/Shared.jsx";
-import Login from "./components/Login.jsx";
 import Layout from "./components/Layout.jsx";
 import FlowList from "./components/FlowList.jsx";
 import FlowDesigner from "./components/FlowDesigner.jsx";
@@ -18,9 +17,7 @@ import JenkinsTokenDialog from "./components/JenkinsTokenDialog.jsx";
  * deepest link is "a release", which the URL hash carries fine. Adding react-router for that would
  * be more moving parts than the thing it routes.
  *
- * On load, a stored token is verified against /api/auth/me before anything renders as signed in —
- * a token can have been revoked since it was issued, and finding that out through a wall of failed
- * requests is a bad first impression.
+ * The dashboard opens directly with a local administrator identity; no sign-in step is required.
  *
  * Jenkins runs as each user with their own API token. Its status is loaded once signed in and shown
  * in the header; any call the server refuses for want of a usable token opens the token dialog with
@@ -34,25 +31,12 @@ export default function App() {
       return "light";
     }
   });
-  const [user, setUser] = useState(null);
-  const [checking, setChecking] = useState(true);
+  const [user, setUser] = useState({ id: null, email: "local@localhost", name: "Local user", role: "RELEASE_MANAGER" });
   const [route, setRoute] = useState(readHash);
-  const [signedOutNotice, setSignedOutNotice] = useState("");
   const [jenkinsStatus, setJenkinsStatus] = useState(null);
   // null = closed; { prompt } = open, with the failure that opened it (or null from the header).
   const [jenkinsDialog, setJenkinsDialog] = useState(null);
   const [jenkinsNotice, setJenkinsNotice] = useState("");
-
-  const signOut = useCallback((notice) => {
-    storeToken(null);
-    setUser(null);
-    setSignedOutNotice(notice || "");
-    window.location.hash = "";
-  }, []);
-
-  useEffect(() => {
-    setUnauthorizedHandler(() => signOut("Your session expired. Sign in again."));
-  }, [signOut]);
 
   const loadJenkinsStatus = useCallback(
     () =>
@@ -62,6 +46,13 @@ export default function App() {
         .catch(() => setJenkinsStatus(null)),
     [],
   );
+
+  useEffect(() => {
+    api.authConfig().then((config) => {
+      const email = config?.localUserEmail?.trim() || "local@localhost";
+      setUser((current) => ({ ...current, email, name: email === "local@localhost" ? "Local user" : email }));
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     setJenkinsTokenHandler((prompt) => {
@@ -75,18 +66,6 @@ export default function App() {
     if (user) loadJenkinsStatus();
     else setJenkinsStatus(null);
   }, [user, loadJenkinsStatus]);
-
-  useEffect(() => {
-    if (!storedToken()) {
-      setChecking(false);
-      return;
-    }
-    api
-      .me()
-      .then(setUser)
-      .catch(() => storeToken(null))
-      .finally(() => setChecking(false));
-  }, []);
 
   useEffect(() => {
     const onHashChange = () => setRoute(readHash());
@@ -108,30 +87,6 @@ export default function App() {
     }
   }, [theme]);
 
-  if (checking) return null;
-
-  if (!user) {
-    return (
-      <>
-        {signedOutNotice && (
-          <div style={{ padding: 20, maxWidth: 460, margin: "0 auto" }}>
-            <Banner kind="warning" onDismiss={() => setSignedOutNotice("")}>
-              {signedOutNotice}
-            </Banner>
-          </div>
-        )}
-        <Login
-          onSignedIn={(session) => {
-            storeToken(session.token);
-            setUser(session.user);
-            setSignedOutNotice("");
-            navigate({ view: "flows" });
-          }}
-        />
-      </>
-    );
-  }
-
   const view = route.view || "flows";
 
   return (
@@ -139,7 +94,6 @@ export default function App() {
       user={user}
       view={view}
       onNavigate={navigate}
-      onSignOut={() => signOut()}
       theme={theme}
       onToggleTheme={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
       jenkinsStatus={jenkinsStatus}

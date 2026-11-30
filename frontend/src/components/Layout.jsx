@@ -2,8 +2,8 @@ import { Btn, Pill } from "./Shared.jsx";
 import Logo from "./Logo.jsx";
 import { ROLES } from "../model.js";
 
-/** App shell: brand, primary navigation, who is signed in, and the state of their Jenkins token. */
-export default function Layout({ user, view, onNavigate, onSignOut, theme, onToggleTheme, jenkinsStatus, onOpenJenkinsToken, children }) {
+/** App shell: brand, primary navigation, local identity, and the state of the Jenkins token. */
+export default function Layout({ user, view, onNavigate, theme, onToggleTheme, jenkinsStatus, onOpenJenkinsToken, children }) {
   const tabs = [
     { id: "flows", label: "Release flows" },
     { id: "executions", label: "Releases" },
@@ -77,9 +77,6 @@ export default function Layout({ user, view, onNavigate, onSignOut, theme, onTog
             {theme === "dark" ? "☀ Light" : "☾ Dark"}
           </Btn>
           {jenkinsStatus && <JenkinsTokenButton status={jenkinsStatus} onClick={onOpenJenkinsToken} />}
-          <Btn kind="ghost" small onClick={onSignOut} style={{ color: "var(--text-muted)", flexShrink: 0 }}>
-            Sign out
-          </Btn>
         </div>
       </header>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { Banner, Btn, Card, Field, Input, Mono, Pill, SectionTitle, Select, Spinner } from "./Shared.jsx";
 import NodeEditor from "./NodeEditor.jsx";
@@ -14,6 +14,105 @@ import {
   pruneNode,
 } from "../model.js";
 import { useAutoName } from "../autoName.js";
+
+const PROD_ENVIRONMENTS = ["SGPROD", "EUPROD", "USPROD"];
+const OPTIONAL_ENVIRONMENTS = ["QA", "QA-BETA", "USDR"];
+const ENVIRONMENT_PARAMETER = /^env(?:ironment)?$/i;
+const USPROD_EXCLUDED_JOBS = new Set([
+  "msgai-chat-widget-deploy-pipeline-kubernetes",
+  "zendesk-social-deploy-pipeline",
+  "workflow-builder-deploy-pipeline",
+]);
+function deploymentPhase(jobName) {
+  const job = (jobName || "").split("/").at(-1).toLowerCase();
+  const phases = [
+    ["ds-gateway-", "ds-model-training-llm-", "ds-model-serving-llm-"],
+    ["msgai-ds-sense-", "msgai-ds-core-"],
+    ["netomi-ds-datamanager-", "netomi-ds-knowledge-", "netomi-ds-optimize-", "ds-crawler-", "ds-gpu-inference-"],
+    ["dm-mcp-", "agent-tools-", "test-suite-", "observation-tools-", "ais-settings-", "bot-operation-service-", "voice-channel-", "integration-builder-", "deep-agent-"],
+    ["netomi-async-"],
+    ["msgai-data-manager-"],
+    ["passport-service-", "analytics-ui-"],
+    ["msgai-aistudio-"],
+    ["heimdall-frontend-"],
+    ["heimdall-worker-", "heimdall-worker-staging-", "heimdall-master-"],
+  ];
+  const phase = phases.findIndex((prefixes) => prefixes.some((prefix) => job.startsWith(prefix)));
+  if (phase >= 0) return phase + 1;
+  if (job.includes("analytics")) return 12;
+  return 11;
+}
+
+function phaseGroupName(cmr, phase) {
+  return `${cmr} Jenkins builds — Phase ${phase}${phase === 11 ? " — Other" : ""}`;
+}
+
+function isCmrBuildGroup(name) {
+  return /^CMR-\d+ Jenkins builds(?: — Phase \d+(?: — Other)?| — Other)?$/i.test(name || "");
+}
+
+function environmentAliases(environment) {
+  const key = environment?.toUpperCase();
+  const region = { SGPROD: "sg", EUPROD: "eu", USPROD: "us" }[key];
+  const extra = {
+    QA: ["qa"],
+    "QA-BETA": ["qa-beta", "qbeta", "beta-qa"],
+    USDR: ["usdr", "prod-usdr", "us-dr", "prod-us-dr"],
+  }[key] || [];
+  return new Set([environment, region, region && `prod-${region}`, region && `${region}-prod`, ...extra]
+    .filter(Boolean).map((value) => value.toLowerCase().replace(/[^a-z0-9]/g, "")));
+}
+
+function isUsprodExcludedJob(jobName) {
+  const leaf = (jobName || "").split("/").at(-1).toLowerCase();
+  return USPROD_EXCLUDED_JOBS.has(leaf);
+}
+
+function applyPipelineDefaults(parameters, definitions, jobName) {
+  const next = { ...(parameters || {}) };
+  if (/datamanager|data-manager/i.test(jobName || "")) {
+    const branchNames = new Set([
+      ...(definitions || []).filter((parameter) => /branch/i.test(parameter.name || "")).map((parameter) => parameter.name),
+      ...Object.keys(next).filter((name) => /branch/i.test(name)),
+    ]);
+    // Some Jenkins versions do not expose this job's Branch input in parameter metadata. Preserve
+    // the CMR's requested default anyway; if absent at Jenkins it remains visible as an orphan.
+    if (!branchNames.size) branchNames.add("Branch");
+    branchNames.forEach((name) => { next[name] = "master"; });
+  }
+  return next;
+}
+
+function valueForJenkinsEnvironment(parameter, environment) {
+  if (!environment) return null;
+  const choices = parameter?.choices || [];
+  if (!choices.length) {
+    return {
+      SGPROD: "prod-sg",
+      EUPROD: "prod-eu",
+      USPROD: "prod-us",
+      QA: "qa",
+      "QA-BETA": "qa-beta",
+      USDR: "prod-usdr",
+    }[environment.toUpperCase()] || environment;
+  }
+  const aliases = environmentAliases(environment);
+  return choices.find((choice) => aliases.has(String(choice).toLowerCase().replace(/[^a-z0-9]/g, ""))) || null;
+}
+
+function applyEnvironmentToParameters(original, definitions, environment) {
+  const parameters = { ...(original || {}) };
+  const definitionsByName = new Map((definitions || []).map((parameter) => [parameter.name.toLowerCase(), parameter]));
+  const names = new Set([
+    ...(definitions || []).filter((parameter) => ENVIRONMENT_PARAMETER.test(parameter.name || "")).map((parameter) => parameter.name),
+    ...Object.keys(parameters).filter((name) => ENVIRONMENT_PARAMETER.test(name)),
+  ]);
+  for (const name of names) {
+    const value = valueForJenkinsEnvironment(definitionsByName.get(name.toLowerCase()), environment);
+    if (value !== null) parameters[name] = value;
+  }
+  return parameters;
+}
 
 /**
  * The flow designer: three stages, each an ordered list of groups, each group a set of nodes that
@@ -40,6 +139,10 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
   const [dbEngines, setDbEngines] = useState(null);
   const [versions, setVersions] = useState([]);
   const [showVersions, setShowVersions] = useState(false);
+  const [cmrNumber, setCmrNumber] = useState("");
+  const [loadingCmr, setLoadingCmr] = useState(false);
+  const [applyingEnvironment, setApplyingEnvironment] = useState(false);
+  const usprodExcludedCmrNodes = useRef(new Map());
 
   const isNew = flowId == null;
 
@@ -47,13 +150,18 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
     let cancelled = false;
     setLoading(true);
 
-    const loads = [api.jenkinsJobs({ quiet: true }).catch(() => []), api.dbEngines().catch(() => null)];
+    // Jenkins can be unreachable from the local Docker network. Keep its job-list request in the
+    // background so a Jenkins timeout never blocks the designer itself from opening.
+    api.jenkinsJobs({ quiet: true })
+      .then((jobs) => !cancelled && setJenkinsJobs(jobs || []))
+      .catch(() => {});
+
+    const loads = [api.dbEngines().catch(() => null)];
     if (!isNew) loads.push(api.flow(flowId));
 
     Promise.all(loads)
-      .then(([jobs, engines, loadedFlow]) => {
+      .then(([engines, loadedFlow]) => {
         if (cancelled) return;
-        setJenkinsJobs(jobs || []);
         setDbEngines(engines);
         if (loadedFlow) {
           setFlow(loadedFlow);
@@ -98,7 +206,344 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
     }
   };
 
+  const changeEnvironment = async (environment) => {
+    setFlow((current) => ({ ...current, environment }));
+    if (!environment) return;
+
+    setApplyingEnvironment(true);
+    try {
+      const nodes = definition.stages.flatMap((stage) =>
+        (stage.groups || []).flatMap((group) => group.nodes || []),
+      );
+      const allNodes = [];
+      const collect = (node) => {
+        if (!node) return;
+        allNodes.push(node);
+        collect(node.rollback);
+      };
+      nodes.forEach(collect);
+      const jobs = [...new Set(allNodes.filter((node) => node.type === "JENKINS_JOB")
+        .map((node) => node.jenkins?.jobName).filter(Boolean))];
+      const definitions = {};
+      await Promise.all(jobs.map(async (job) => {
+        try {
+          definitions[job] = await api.jobParameters(job);
+        } catch {
+          definitions[job] = jobParams[job] || [];
+        }
+      }));
+      setJobParams((current) => ({ ...current, ...definitions }));
+
+      let updated = 0;
+      const updateNode = (node) => {
+        let next = node;
+        if (node.type === "JENKINS_JOB" && node.jenkins?.jobName) {
+          const environmentParameters = applyEnvironmentToParameters(
+            node.jenkins.parameters,
+            definitions[node.jenkins.jobName] || [],
+            environment,
+          );
+          const parameters = applyPipelineDefaults(environmentParameters, definitions[node.jenkins.jobName] || [], node.jenkins.jobName);
+          if (JSON.stringify(parameters) !== JSON.stringify(node.jenkins.parameters || {})) {
+            updated += 1;
+            next = { ...node, jenkins: { ...node.jenkins, parameters } };
+          }
+        }
+        if (next.rollback) next = { ...next, rollback: updateNode(next.rollback) };
+        return next;
+      };
+      let updatedStages = definition.stages.map((stage) => ({
+          ...stage,
+          groups: (stage.groups || []).map((group) => ({
+            ...group,
+            nodes: (group.nodes || []).map(updateNode),
+          })),
+        }));
+      if (environment.toUpperCase() === "USPROD") {
+        updatedStages = updatedStages.map((stage) => stage.stage !== "DEPLOYMENT" ? stage : {
+          ...stage,
+          groups: (stage.groups || []).flatMap((group) => {
+            if (!isCmrBuildGroup(group.name || "")) return [group];
+            const excluded = (group.nodes || []).filter((node) => isUsprodExcludedJob(node.jenkins?.jobName));
+            if (excluded.length) {
+              const cached = usprodExcludedCmrNodes.current.get(group.id) || { group, nodes: [] };
+              const cachedIds = new Set(cached.nodes.map((node) => node.id));
+              cached.nodes.push(...excluded.filter((node) => !cachedIds.has(node.id)));
+              usprodExcludedCmrNodes.current.set(group.id, cached);
+            }
+            const nodes = (group.nodes || []).filter((node) => !isUsprodExcludedJob(node.jenkins?.jobName));
+            return nodes.length ? [{ ...group, nodes }] : [];
+          }),
+        });
+      } else if (usprodExcludedCmrNodes.current.size) {
+        const cachedGroups = [...usprodExcludedCmrNodes.current.values()];
+        updatedStages = updatedStages.map((stage) => {
+          if (stage.stage !== "DEPLOYMENT") return stage;
+          const groups = [...(stage.groups || [])];
+          for (const cached of cachedGroups) {
+            const index = groups.findIndex((group) => group.id === cached.group.id);
+            if (index >= 0) {
+              const present = new Set((groups[index].nodes || []).map((node) => node.id));
+              groups[index] = { ...groups[index], nodes: [...(groups[index].nodes || []), ...cached.nodes.filter((node) => !present.has(node.id))] };
+            } else {
+              groups.push({ ...cached.group, nodes: cached.nodes });
+            }
+          }
+          return { ...stage, groups };
+        });
+        usprodExcludedCmrNodes.current.clear();
+      }
+      setDefinition((current) => ({ ...current, stages: updatedStages }));
+      setNotice(`${environment} selected for the flow and applied to ${updated} Jenkins job(s). Save changes to keep it.`);
+    } finally {
+      setApplyingEnvironment(false);
+    }
+  };
+
+  const loadCmrBuilds = async () => {
+    setError("");
+    setNotice("");
+    setLoadingCmr(true);
+    try {
+      const builds = await api.cmrBuilds(cmrNumber.trim());
+      const normalizeJob = (name) => (name || "").replace(/^\/+|\/+$/g, "").toLowerCase();
+      const normalizedCmr = /^CMR-/i.test(cmrNumber.trim())
+        ? cmrNumber.trim().toUpperCase()
+        : `CMR-${cmrNumber.trim()}`;
+      const allBuilds = [...new Map(builds.map((build) => [normalizeJob(build.jobName), build])).values()];
+      const excludedBuilds = flow.environment?.toUpperCase() === "USPROD"
+        ? allBuilds.filter((build) => isUsprodExcludedJob(build.jobName))
+        : [];
+      const uniqueBuilds = allBuilds.filter((build) => !excludedBuilds.includes(build));
+      const nodes = definition.stages.flatMap((stage) =>
+        (stage.groups || []).flatMap((group) => group.nodes || []),
+      );
+      const allNodes = [];
+      const collect = (node) => {
+        if (!node) return;
+        allNodes.push(node);
+        collect(node.rollback);
+      };
+      nodes.forEach(collect);
+      const uniqueJobs = [...new Set(allNodes.filter((node) => node.type === "JENKINS_JOB")
+        .map((node) => node.jenkins?.jobName).filter(Boolean)
+        .concat(uniqueBuilds.map((build) => build.jobName)))];
+      const fetchedParams = {};
+      await Promise.all(uniqueJobs.map(async (job) => {
+        try {
+          // Refresh instead of trusting a cached empty list from before the Jenkins token was added.
+          fetchedParams[job] = await api.jobParameters(job);
+          setJobParams((current) => ({ ...current, [job]: fetchedParams[job] || [] }));
+        } catch {
+          fetchedParams[job] = [];
+        }
+      }));
+
+      const byName = new Map(uniqueBuilds.map((build) => [normalizeJob(build.jobName), build]));
+      const byLeaf = new Map();
+      for (const build of uniqueBuilds) {
+        const leaf = normalizeJob(build.jobName.split("/").at(-1));
+        byLeaf.set(leaf, [...(byLeaf.get(leaf) || []), build]);
+      }
+      const findBuild = (jobName) => {
+        const key = normalizeJob(jobName);
+        return byName.get(key) || (byLeaf.get(key)?.length === 1 ? byLeaf.get(key)[0] : null);
+      };
+      const parametersForBuild = (jobName, originalParameters, build) => {
+        const parameters = { ...(originalParameters || {}) };
+        const definitions = fetchedParams[jobName] || [];
+        const buildDefinitions = definitions.filter((parameter) =>
+          /build.{0,12}(number|num|no)|(?:number|num|no).{0,12}build|^build$/i.test(parameter.name || "")
+            || /build.?number|specific build/i.test(parameter.description || ""),
+        );
+        const buildParamNames = new Set([
+          ...buildDefinitions.map((parameter) => parameter.name),
+          ...Object.keys(parameters).filter((name) => /build.{0,12}(number|num|no)|(?:number|num|no).{0,12}build|^build$/i.test(name)),
+        ]);
+        const preferredBuildNames = buildDefinitions
+          .filter((parameter) => /specific/i.test(`${parameter.name} ${parameter.description}`))
+          .map((parameter) => parameter.name);
+        const buildParamName = preferredBuildNames.length === 1
+          ? preferredBuildNames[0]
+          : buildParamNames.size === 1 ? [...buildParamNames][0] : "BUILD_NUMBER";
+        const cmrParams = definitions.filter((parameter) => /^cmr(?:[_ -]?number)?$/i.test(parameter.name || ""));
+        // Jenkins jobs use different names for this input; fresh parameter metadata tells us the
+        // exact declared name (for example, specific_build_number).
+        parameters[buildParamName] = String(build.buildNumber);
+        cmrParams.forEach((parameter) => { parameters[parameter.name] = normalizedCmr; });
+        const environmentParameters = applyEnvironmentToParameters(parameters, definitions, flow.environment);
+        return {
+          parameters: applyPipelineDefaults(environmentParameters, definitions, jobName),
+          identifiedBuildParameter: preferredBuildNames.length === 1 || buildParamNames.size === 1,
+        };
+      };
+      let updated = 0;
+      let missing = 0;
+      let added = 0;
+      const updateNode = (node) => {
+        let next = node;
+        if (node.type === "JENKINS_JOB" && node.jenkins?.jobName) {
+          const build = findBuild(node.jenkins.jobName);
+          if (build) {
+            const result = parametersForBuild(node.jenkins.jobName, node.jenkins.parameters, build);
+            if (result.identifiedBuildParameter) updated += 1;
+            else missing += 1;
+            next = { ...node, jenkins: { ...node.jenkins, parameters: result.parameters } };
+          }
+        }
+        if (next.rollback) next = { ...next, rollback: updateNode(next.rollback) };
+        return next;
+      };
+
+      let updatedStages = definition.stages.map((stage) => ({
+          ...stage,
+          groups: (stage.groups || []).map((group) => ({
+            ...group,
+            nodes: (group.nodes || []).map(updateNode),
+          })),
+        }));
+      // CMR build batches belong to Deployment. Move batches created by earlier versions so
+      // repeated CMR loads do not leave old copies in Pre-deployment.
+      const preDeployment = updatedStages.find((stage) => stage.stage === "PRE_DEPLOYMENT");
+      const deployment = updatedStages.find((stage) => stage.stage === "DEPLOYMENT");
+      if (preDeployment && deployment) {
+        const oldCmrGroups = preDeployment.groups.filter((group) => isCmrBuildGroup(group.name || ""));
+        if (oldCmrGroups.length) {
+          preDeployment.groups = preDeployment.groups.filter((group) => !oldCmrGroups.includes(group));
+          for (const group of oldCmrGroups) {
+            const existing = deployment.groups.find((candidate) => candidate.name === group.name);
+            if (existing) {
+              const ids = new Set(existing.nodes.map((node) => node.id));
+              existing.nodes = [...existing.nodes, ...group.nodes.filter((node) => !ids.has(node.id))];
+            } else {
+              deployment.groups = [...deployment.groups, group];
+            }
+          }
+        }
+      }
+      if (flow.environment?.toUpperCase() === "USPROD" && deployment) {
+        deployment.groups = deployment.groups.flatMap((group) => {
+          if (!isCmrBuildGroup(group.name || "")) return [group];
+          const excluded = (group.nodes || []).filter((node) => isUsprodExcludedJob(node.jenkins?.jobName));
+          if (excluded.length) {
+            const cached = usprodExcludedCmrNodes.current.get(group.id) || { group, nodes: [] };
+            const cachedIds = new Set(cached.nodes.map((node) => node.id));
+            cached.nodes.push(...excluded.filter((node) => !cachedIds.has(node.id)));
+            usprodExcludedCmrNodes.current.set(group.id, cached);
+          }
+          const nodes = (group.nodes || []).filter((node) => !isUsprodExcludedJob(node.jenkins?.jobName));
+          return nodes.length ? [{ ...group, nodes }] : [];
+        });
+      }
+      const existingJobNames = new Set(allNodes.filter((node) => node.type === "JENKINS_JOB")
+        .map((node) => normalizeJob(node.jenkins?.jobName)).filter(Boolean));
+      const newBuilds = uniqueBuilds.filter((build) => {
+        const exact = normalizeJob(build.jobName);
+        const leaf = normalizeJob(build.jobName.split("/").at(-1));
+        return !existingJobNames.has(exact) && !(byLeaf.get(leaf)?.length === 1 && existingJobNames.has(leaf));
+      });
+      if (newBuilds.length) {
+        const generatedNodes = newBuilds.map((build) => {
+          const node = blankNode("JENKINS_JOB");
+          node.name = build.serviceName ? `${build.serviceName} — ${build.jobName}` : build.jobName;
+          const result = parametersForBuild(build.jobName, {}, build);
+          if (result.identifiedBuildParameter) updated += 1;
+          else missing += 1;
+          node.jenkins = { ...node.jenkins, jobName: build.jobName, parameters: result.parameters };
+          added += 1;
+          return node;
+        });
+        const deploymentStage = updatedStages.find((stage) => stage.stage === "DEPLOYMENT");
+        if (deploymentStage) {
+          let group = deploymentStage.groups.find((candidate) => candidate.name === `${normalizedCmr} Jenkins builds`);
+          if (!group) {
+            group = { ...blankGroup(deploymentStage.groups.length), name: `${normalizedCmr} Jenkins builds` };
+            deploymentStage.groups = [...deploymentStage.groups, group];
+          }
+          group.nodes = [...(group.nodes || []), ...generatedNodes];
+        }
+      }
+      const deploymentStage = updatedStages.find((stage) => stage.stage === "DEPLOYMENT");
+      if (deploymentStage) {
+        const cmrBatchName = `${normalizedCmr} Jenkins builds`;
+        let cmrBatch = deploymentStage.groups.find((group) => group.name === cmrBatchName);
+        const hasExistingCmrJobs = updatedStages.some((stage) => (stage.groups || []).some((group) =>
+          (group.nodes || []).some((node) => node.type === "JENKINS_JOB" && findBuild(node.jenkins?.jobName)),
+        ));
+        if (!cmrBatch && hasExistingCmrJobs) {
+          cmrBatch = { ...blankGroup(deploymentStage.groups.length), name: cmrBatchName };
+          deploymentStage.groups.push(cmrBatch);
+        }
+        if (cmrBatch) {
+          const batchIds = new Set((cmrBatch.nodes || []).map((node) => node.id));
+          for (const stage of updatedStages) {
+            for (const group of stage.groups || []) {
+              if (group === cmrBatch) continue;
+              const moved = [];
+              group.nodes = (group.nodes || []).filter((node) => {
+                if (node.type !== "JENKINS_JOB" || !findBuild(node.jenkins?.jobName)) return true;
+                if (!batchIds.has(node.id)) {
+                  moved.push(node);
+                  batchIds.add(node.id);
+                }
+                return false;
+              });
+              cmrBatch.nodes.push(...moved);
+            }
+          }
+        }
+        const cmrGroups = deploymentStage.groups.filter((group) => isCmrBuildGroup(group.name));
+        const nodesByCmrPhase = new Map();
+        for (const group of cmrGroups) {
+          const cmr = group.name.match(/^(CMR-\d+)/i)?.[1]?.toUpperCase();
+          if (!cmr) continue;
+          for (const node of group.nodes || []) {
+            const phase = deploymentPhase(node.jenkins?.jobName);
+            const key = `${cmr}:${phase}`;
+            const nodes = nodesByCmrPhase.get(key) || { cmr, phase, nodes: [], ids: new Set() };
+            if (!nodes.ids.has(node.id)) {
+              nodes.nodes.push(node);
+              nodes.ids.add(node.id);
+            }
+            nodesByCmrPhase.set(key, nodes);
+          }
+        }
+        const nonCmrGroups = deploymentStage.groups.filter((group) => !isCmrBuildGroup(group.name));
+        const orderedPhaseGroups = [];
+        for (const { cmr, phase, nodes } of [...nodesByCmrPhase.values()].sort((a, b) =>
+          a.cmr.localeCompare(b.cmr, undefined, { numeric: true }) || a.phase - b.phase,
+        )) {
+          if (!nodes.length) continue;
+          orderedPhaseGroups.push({
+            ...blankGroup(deploymentStage.groups.length),
+            name: phaseGroupName(cmr, phase),
+            mode: "PARALLEL",
+            nodes,
+          });
+        }
+        deploymentStage.groups = [...orderedPhaseGroups, ...nonCmrGroups];
+      }
+      setDefinition((current) => ({ ...current, stages: updatedStages }));
+      setNotice(`Jira returned ${uniqueBuilds.length} Jenkins job/build row(s); updated ${updated} build number(s) and added ${added} missing job(s) to Deployment.${excludedBuilds.length ? ` Skipped ${excludedBuilds.length} USPROD-excluded pipeline(s).` : ""}${missing ? ` ${missing} job(s) need a quick check: Jenkins did not identify one build-number parameter, so BUILD_NUMBER was used.` : ""} Save changes to keep these values in the flow.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoadingCmr(false);
+    }
+  };
+
   const nodeCount = useMemo(() => countNodes(definition), [definition]);
+  const availableEnvironmentOptions = [
+    ...PROD_ENVIRONMENTS,
+    ...OPTIONAL_ENVIRONMENTS.filter((environment) =>
+      Object.values(jobParams).some((definitions) => Array.isArray(definitions)
+        && definitions.some((parameter) => ENVIRONMENT_PARAMETER.test(parameter.name || "")
+          && (parameter.choices || []).some((choice) => environmentAliases(environment)
+            .has(String(choice).toLowerCase().replace(/[^a-z0-9]/g, ""))))))
+  ];
+  const currentEnvironmentMatchesOption = availableEnvironmentOptions.some((environment) =>
+    environmentAliases(environment).has(String(flow?.environment || "").toLowerCase().replace(/[^a-z0-9]/g, "")),
+  );
 
   // What the AI sees of the flow around a node or group, so its names fit the flow: the flow-wide
   // environment it can leave out, run placeholders that hint at service names, and the names
@@ -312,12 +757,18 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
               placeholder="Platform weekly release"
             />
           </Field>
-          <Field label="Environment">
-            <Input
+          <Field label="Environment for all Jenkins jobs" hint="Production options are always available. QA, QA-BETA and USDR appear when a Jenkins job exposes them; each label maps to that job’s accepted choice.">
+            <Select
               value={flow.environment}
-              disabled={!canEdit}
-              onChange={(value) => setFlow({ ...flow, environment: value })}
-              placeholder="prod"
+              disabled={!canEdit || applyingEnvironment || loadingCmr}
+              onChange={changeEnvironment}
+              placeholder="Select environment"
+              options={[
+                ...availableEnvironmentOptions.map((environment) => ({ value: environment, label: environment })),
+                ...(flow.environment && !currentEnvironmentMatchesOption
+                  ? [{ value: flow.environment, label: flow.environment }]
+                  : []),
+              ]}
             />
           </Field>
           <Field label="Status" hint="Only ACTIVE flows can be triggered.">
@@ -345,6 +796,17 @@ export default function FlowDesigner({ flowId, user, onNavigate }) {
             readOnly={!canEdit}
             onChange={(metadata) => setDefinition({ ...definition, metadata })}
           />
+        </div>
+      </Card>
+
+      <Card style={{ marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(180px, 1fr) auto", gap: 12, alignItems: "end" }}>
+          <Field label="Jira CMR" hint="Loads build numbers from the CMR Deployment Steps and applies them to matching Jenkins nodes in this flow.">
+            <Input value={cmrNumber} onChange={setCmrNumber} placeholder="CMR-1130" disabled={!canEdit || loadingCmr || applyingEnvironment} />
+          </Field>
+          <Btn kind="primary" onClick={loadCmrBuilds} disabled={!canEdit || loadingCmr || applyingEnvironment || !cmrNumber.trim()}>
+            {loadingCmr ? "Loading CMR…" : "Load Jenkins builds"}
+          </Btn>
         </div>
       </Card>
 

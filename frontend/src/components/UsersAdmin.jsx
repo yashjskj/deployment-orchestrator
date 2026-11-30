@@ -3,17 +3,8 @@ import { api } from "../api.js";
 import { Banner, Btn, Card, Field, Input, Mono, Pill, SectionTitle, Select, Spinner, Toggle } from "./Shared.jsx";
 import { ROLES, formatTime } from "../model.js";
 
-/** Mirrors the backend rule: an exact domain match, not a suffix — "x@notnetomi.com" is not ours. */
-function domainAllowed(email, allowedDomains) {
-  if (!allowedDomains?.length) return true;
-  const parts = email.trim().toLowerCase().split("@");
-  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
-  return allowedDomains.some((domain) => domain.trim().toLowerCase() === parts[1]);
-}
-
 /**
- * The allow-list. A Google account with no enabled row here cannot sign in at all, which is what
- * makes this the actual access control rather than a convenience list.
+ * User directory management.
  */
 export default function UsersAdmin({ user }) {
   const [users, setUsers] = useState(null);
@@ -21,10 +12,6 @@ export default function UsersAdmin({ user }) {
   const [notice, setNotice] = useState("");
   const [draft, setDraft] = useState({ email: "", name: "", role: "READ_ONLY", enabled: true });
   const [busy, setBusy] = useState(false);
-  // Server-supplied rather than hardcoded, so qa and prod can differ without a frontend rebuild.
-  // The backend enforces the same rule; this only saves a round trip.
-  const [allowedDomains, setAllowedDomains] = useState([]);
-
   const load = () =>
     api
       .users()
@@ -33,10 +20,6 @@ export default function UsersAdmin({ user }) {
 
   useEffect(() => {
     load();
-    api
-      .authConfig()
-      .then((config) => setAllowedDomains(config?.allowedDomains || []))
-      .catch(() => setAllowedDomains([]));
   }, []);
 
   const save = async (payload, successMessage) => {
@@ -58,11 +41,7 @@ export default function UsersAdmin({ user }) {
 
   const add = async () => {
     if (!draft.email.trim()) {
-      setError("Enter the Google account's email address.");
-      return;
-    }
-    if (!domainAllowed(draft.email, allowedDomains)) {
-      setError(`Access can only be granted to an address at: ${allowedDomains.join(", ")}`);
+      setError("Enter the user's email address.");
       return;
     }
     if (await save(draft, `${draft.email} can now sign in as ${draft.role}`)) {

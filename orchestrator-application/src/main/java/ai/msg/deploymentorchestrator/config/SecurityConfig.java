@@ -47,7 +47,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/google", "/api/auth/config").permitAll()
                         // Liveness/readiness for the load balancer and compose healthchecks.
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                        .requestMatchers("/api/**").authenticated()
+                        .requestMatchers("/api/**").permitAll()
                         .anyRequest().permitAll())
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, exception) ->
